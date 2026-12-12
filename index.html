@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f4a96">
+<title>Helicopter Weight &amp; Balance</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<style>
+  :root {
+    color-scheme: light;
+    --surface-0: #f4f5f7;
+    --surface-1: #ffffff;
+    --border: #d9dce1;
+    --text-primary: #191919;
+    --text-secondary: #5c5c5c;
+    --grid: #e6e8eb;
+    --axis: #9a9a9a;
+    --accent: #1b64be;
+    --accent-ink: #ffffff;
+    --series-1: #257de0;
+    --env-fill: rgba(37,125,224,0.08);
+    --env-stroke: #191919;
+    --good: #0aac23;   --good-ink: #006c10;  --good-bg: #e8f6ea;
+    --warn: #fbb315;   --warn-ink: #7a5200;  --warn-bg: #fff6df;
+    --crit: #dc3c3d;   --crit-ink: #a3201f;  --crit-bg: #fdecec;
+    --info-bg: #eef3fb;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --surface-0: #101010;
+      --surface-1: #191919;
+      --border: #333;
+      --text-primary: #efefef;
+      --text-secondary: #9c9c9c;
+      --grid: #2a2a2a;
+      --axis: #6b6b6b;
+      --accent: #338ced;
+      --accent-ink: #0b0b0b;
+      --series-1: #338ced;
+      --env-fill: rgba(51,140,237,0.12);
+      --env-stroke: #efefef;
+      --good-ink: #5fd36f; --good-bg: #13301a;
+      --warn-ink: #fbc659; --warn-bg: #352a0d;
+      --crit-ink: #ff8a8a; --crit-bg: #3a1617;
+      --info-bg: #172334;
+    }
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0; background: var(--surface-0); color: var(--text-primary);
+    font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+  header {
+    position: sticky; top: 0; z-index: 5;
+    background: var(--surface-1); border-bottom: 1px solid var(--border);
+    padding: 10px 14px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  }
+  header h1 { font-size: 16px; margin: 0; flex: 1 1 auto; white-space: nowrap; }
+  header button { padding: 7px 10px; min-height: 38px; font-size: 14px; }
+  main { max-width: 980px; margin: 0 auto; padding: 12px; }
+  section.card {
+    background: var(--surface-1); border: 1px solid var(--border);
+    border-radius: 12px; padding: 14px; margin-bottom: 12px;
+  }
+  h2 { font-size: 15px; margin: 0 0 10px; }
+  h3 { font-size: 13px; margin: 14px 0 6px; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .04em; }
+  button, select, input[type=text], input[type=date] {
+    font: inherit; color: inherit;
+  }
+  button {
+    border: 1px solid var(--border); background: var(--surface-1);
+    padding: 9px 14px; border-radius: 9px; cursor: pointer; min-height: 40px;
+  }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); font-weight: 600; }
+  button.small { padding: 4px 10px; min-height: 32px; font-size: 13px; }
+  button.danger { color: var(--crit-ink); }
+  .unitbtn { font-weight: 600; white-space: nowrap; }
+  select, input[type=text], input[type=date] {
+    width: 100%; padding: 9px 10px; border: 1px solid var(--border);
+    border-radius: 9px; background: var(--surface-1); min-height: 40px;
+  }
+  input.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 12px; }
+  @media (max-width: 560px) { .grid { grid-template-columns: 1fr; } }
+  .field label { display: block; font-size: 13px; color: var(--text-secondary); margin-bottom: 3px; }
+  .field .inwrap { display: flex; align-items: center; gap: 6px; }
+  .field .unit { font-size: 13px; color: var(--text-secondary); min-width: 44px; }
+  .field .hint { font-size: 12px; color: var(--text-secondary); margin-top: 2px; }
+  .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+  .checks { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+  @media (max-width: 560px) { .checks { grid-template-columns: 1fr; } }
+  .checks label { display: flex; gap: 8px; align-items: center; min-height: 34px; }
+  .checks input { width: 20px; height: 20px; }
+  .muted { color: var(--text-secondary); font-size: 13px; }
+  .status {
+    border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; font-weight: 600;
+    display: flex; gap: 10px; align-items: center; border: 1px solid transparent;
+  }
+  .status .icon { font-size: 22px; line-height: 1; }
+  .status.ok   { background: var(--good-bg); color: var(--good-ink); border-color: var(--good); }
+  .status.stop { background: var(--crit-bg); color: var(--crit-ink); border-color: var(--crit); }
+  .status.wait { background: var(--info-bg); color: var(--text-primary); border-color: var(--border); }
+  ul.issues { list-style: none; padding: 0; margin: 0; }
+  ul.issues li { padding: 8px 10px; border-radius: 8px; margin-bottom: 6px; display: flex; gap: 8px; }
+  ul.issues li .tag { font-weight: 700; white-space: nowrap; }
+  ul.issues li.stop { background: var(--crit-bg); color: var(--crit-ink); }
+  ul.issues li.caution { background: var(--warn-bg); color: var(--warn-ink); }
+  ul.issues li.info { background: var(--info-bg); }
+  .tablewrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13.5px; }
+  th, td { padding: 6px 8px; border-bottom: 1px solid var(--grid); text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; min-width: 150px; }
+  th { font-size: 12px; color: var(--text-secondary); font-weight: 600; border-bottom: 1px solid var(--border); }
+  tr.sub td { font-weight: 700; background: var(--surface-0); }
+  td.ok { color: var(--good-ink); font-weight: 700; }
+  td.bad { color: var(--crit-ink); font-weight: 700; }
+  .kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  @media (max-width: 560px) { .kpis { grid-template-columns: 1fr; } }
+  .kpi { border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; }
+  .kpi .k { font-size: 12px; color: var(--text-secondary); }
+  .kpi .v { font-size: 17px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .kpi .s { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .kpi .s.ok { color: var(--good-ink); } .kpi .s.bad { color: var(--crit-ink); }
+  .chartbox { position: relative; }
+  .chartbox svg { width: 100%; height: auto; display: block; touch-action: manipulation; }
+  svg text { fill: var(--text-secondary); font-size: 11px; font-family: inherit; }
+  svg .lbl { fill: var(--text-primary); font-size: 12px; font-weight: 600; }
+  svg .title { fill: var(--text-primary); font-size: 12px; font-weight: 600; }
+  .tip {
+    position: absolute; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+    border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 12.5px;
+    box-shadow: 0 4px 14px rgba(0,0,0,.15); display: none; white-space: nowrap; z-index: 3;
+    font-variant-numeric: tabular-nums;
+  }
+  .key { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--text-secondary); margin-top: 6px; }
+  .key span { display: inline-flex; align-items: center; gap: 6px; }
+  .afpanel { border: 1px dashed var(--border); border-radius: 10px; padding: 12px; margin-top: 10px; }
+  .printonly { display: none; }
+  footer { max-width: 980px; margin: 0 auto 30px; padding: 0 14px; font-size: 12.5px; color: var(--text-secondary); }
+  #updateBar { position: fixed; left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); z-index: 10;
+    background: var(--accent); color: var(--accent-ink); border-radius: 12px; padding: 10px 14px; display: none;
+    align-items: center; gap: 10px; box-shadow: 0 6px 20px rgba(0,0,0,.25); font-weight: 600; }
+  #updateBar button { background: var(--accent-ink); color: var(--accent); border: none; margin-left: auto; font-weight: 700; }
+  @media print { #updateBar { display: none !important; } }
+  .selfcheck.ok { color: var(--good-ink); font-weight: 600; }
+  .selfcheck.bad { color: var(--crit-ink); font-weight: 700; }
+
+  @media print {
+    :root { color-scheme: light;
+      --surface-0:#fff; --surface-1:#fff; --border:#bbb; --text-primary:#000; --text-secondary:#333;
+      --grid:#ddd; --axis:#777; --series-1:#1b64be; --env-fill: rgba(37,125,224,0.08); --env-stroke:#000;
+      --good-ink:#006c10; --good-bg:#fff; --warn-ink:#6a4700; --warn-bg:#fff; --crit-ink:#a3201f; --crit-bg:#fff; --info-bg:#fff; }
+    body { background: #fff; font-size: 11.5px; }
+    header, .noprint, footer .noprint { display: none !important; }
+    .printonly { display: block; }
+    main { max-width: none; padding: 0; }
+    section.card { border: none; padding: 0; margin-bottom: 8px; break-inside: avoid; }
+    .status { padding: 6px 8px; }
+    ul.issues li { padding: 2px 0; border: none; }
+    .chartbox { break-inside: avoid; }
+    .charts-print { display: grid; grid-template-columns: 1fr; gap: 6px; }
+    @page { margin: 12mm; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>W&amp;B</h1>
+  <button id="unitBtn" class="unitbtn" type="button" aria-live="polite"></button>
+  <button id="printBtn" class="primary" type="button">Save PDF</button>
+</header>
+
+<main>
+  <div class="printonly" id="printHead"></div>
+
+  <!-- AIRFRAME -->
+  <section class="card noprint" id="airframeCard">
+    <h2>Airframe</h2>
+    <div class="row">
+      <div style="flex:1 1 220px"><select id="afSelect" aria-label="Select airframe"></select></div>
+      <button type="button" id="afAdd" class="small">+ Add</button>
+      <button type="button" id="afEdit" class="small">Edit</button>
+      <button type="button" id="afDel" class="small danger">Delete</button>
+    </div>
+    <div id="afSummary" class="muted" style="margin-top:6px"></div>
+    <div id="afPanel" class="afpanel" hidden></div>
+    <div class="row" style="margin-top:10px">
+      <button type="button" id="exportBtn" class="small">Export backup</button>
+      <label class="small" style="display:inline-flex"><button type="button" id="importBtn" class="small">Import backup</button></label>
+      <input type="file" id="importFile" accept="application/json,.json" hidden>
+      <span id="storeNote" class="muted"></span>
+    </div>
+  </section>
+
+  <!-- LOAD -->
+  <section class="card noprint" id="loadCard">
+    <h2>Load</h2>
+    <div class="field" style="margin-bottom:10px">
+      <label for="flightRef">Flight / notes (shown on PDF)</label>
+      <input type="text" id="flightRef" placeholder="e.g. 12 Dec, local nav, PIC name">
+    </div>
+    <h3>Occupants</h3>
+    <div class="grid" id="occFields"></div>
+    <h3>Baggage &amp; accessories</h3>
+    <div class="grid" id="bagFields"></div>
+    <h3>Doors &amp; controls</h3>
+    <div class="checks" id="removeFields"></div>
+  </section>
+
+  <!-- FUEL -->
+  <section class="card noprint" id="fuelCard">
+    <h2>Fuel &amp; flight plan</h2>
+    <div class="grid" id="fuelFields"></div>
+    <div id="fuelSummary" class="muted" style="margin-top:8px"></div>
+  </section>
+
+  <!-- RESULTS -->
+  <section class="card" id="resultCard">
+    <div id="status" class="status wait"></div>
+    <div class="kpis" id="kpis"></div>
+    <ul class="issues" id="issues"></ul>
+  </section>
+
+  <section class="card" id="tableCard">
+    <h2>Load sheet</h2>
+    <div class="tablewrap"><table id="sheet"></table></div>
+    <div class="muted" style="margin-top:6px">CG = total moment ÷ total weight. Fuel at <span id="densityTxt"></span>. Aux tank burns first (POH 7-10).</div>
+  </section>
+
+  <section class="card" id="chartCard">
+    <h2>CG envelope</h2>
+    <div class="charts-print">
+      <div class="chartbox" id="longChart"></div>
+      <div class="chartbox" id="latChart"></div>
+    </div>
+    <div class="key">
+      <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="var(--series-1)" stroke-width="2"/></svg>Planned flight (takeoff → landing)</span>
+      <span><svg width="26" height="8"><line x1="0" y1="4" x2="26" y2="4" stroke="var(--series-1)" stroke-width="2" stroke-dasharray="4 3"/></svg>Continued burn to zero usable fuel</span>
+      <span><svg width="12" height="12"><circle cx="6" cy="6" r="5" fill="var(--crit)"/></svg>Outside limits</span>
+    </div>
+  </section>
+
+  <section class="card noprint" id="settingsCard">
+    <h2>Settings</h2>
+    <div class="grid" id="settingsFields"></div>
+  </section>
+</main>
+
+<div id="updateBar" role="status"><span>New version available</span><button type="button" id="updateBtn">Update</button></div>
+<footer>
+  <p><strong>Planning aid only.</strong> The POH/RFM and each airframe's current approved weight &amp; balance record are the authority. The pilot in command is responsible for loading within limits.</p>
+  <p id="dataSource"></p>
+  <p>Self-check against POH sample loading (p. 6-6): <span id="selfcheck" class="selfcheck"></span></p>
+  <p class="noprint">Version <span id="appVersion">1.1.0</span> · <span id="offlineState"></span></p>
+</footer>
+
+<script>
+"use strict";
+/* =====================================================================
+   AIRCRAFT TYPE DATA
+   All internal values: lb, inches (from datum), US gallons.
+   New types (R22 Beta II, R44 II) are added as new entries here.
+   ===================================================================== */
+const TYPES = {
+  R44: {
+    name: "Robinson R44",
+    source: "R44 POH (RTR 461), revised 26 Jan 2024. Weight limits & CG limits: Section 2, FAA approved 21 Feb 2014. Loading data: Section 6.",
+    limits: { maxW: 2400, minW: 1550, seatMax: 300, bagMax: 50, vneWeight: 2200, soloMin: 150 },
+    // Longitudinal CG envelope (inches vs lb), POH page 2-4
+    longFwd: [[1550, 92.0], [2200, 92.0], [2400, 93.0]],   // [weight, station]
+    longAft: [[1550, 102.5], [2000, 102.5], [2400, 98.0]],
+    // Lateral CG envelope (+ = right), POH page 2-4: [long station, lateral limit]
+    latRight: [[92.0, 3.0], [100.0, 3.0], [102.5, 1.5]],
+    latLeft:  [[92.0, -3.0], [100.0, -3.0], [102.5, -1.5]],
+    stations: [
+      { id: "pilot", group: "occ", label: "Pilot — right front seat", arm: 49.5, lat: 12.2, seat: "FR", required: true },
+      { id: "lfp",   group: "occ", label: "Left front passenger", arm: 49.5, lat: -10.4, seat: "FL" },
+      { id: "arp",   group: "occ", label: "Rear right passenger", arm: 79.5, lat: 12.2, seat: "AR" },
+      { id: "alp",   group: "occ", label: "Rear left passenger", arm: 79.5, lat: -12.2, seat: "AL" },
+      { id: "bfr",   group: "bag", label: "Baggage under front right seat", arm: 44.0, lat: 11.5, seat: "FR", bag: true },
+      { id: "bfl",   group: "bag", label: "Baggage under front left seat", arm: 44.0, lat: -11.5, seat: "FL", bag: true },
+      { id: "bar",   group: "bag", label: "Baggage under rear right seat", arm: 79.5, lat: 12.2, seat: "AR", bag: true },
+      { id: "bal",   group: "bag", label: "Baggage under rear left seat", arm: 79.5, lat: -12.2, seat: "AL", bag: true },
+      { id: "accR",  group: "bag", label: "Accessory bar — right (pilot) side", arm: 25.0, lat: 14.0, max: 10 },
+      { id: "accL",  group: "bag", label: "Accessory bar — left side", arm: 25.0, lat: -14.0, max: 10 }
+    ],
+    seatNames: { FR: "Front right seat", FL: "Front left seat", AR: "Rear right seat", AL: "Rear left seat" },
+    removables: [
+      { id: "dFR", label: "Front right door removed", w: -7.5, arm: 49.4, lat: 24.0, door: true },
+      { id: "dFL", label: "Front left door removed",  w: -7.5, arm: 49.4, lat: -24.0, door: true, left: true },
+      { id: "dAR", label: "Rear right door removed",  w: -7.0, arm: 75.4, lat: 23.0, door: true },
+      { id: "dAL", label: "Rear left door removed",   w: -7.0, arm: 75.4, lat: -23.0, door: true, left: true },
+      { id: "ctl", label: "Left seat controls removed", w: -2.0, arm: 31.0, lat: -13.0 }
+    ],
+    fuel: {
+      density: 6.0, // lb per US gal (POH Section 6)
+      tanks: { main: { label: "Main tank", arm: 106.0, lat: -13.5 }, aux: { label: "Aux tank", arm: 102.0, lat: 13.0 } },
+      burnOrder: ["aux", "main"],
+      capacity: {
+        bladder:  { label: "Bladder tanks (current)", main: 29.5, aux: 17.0 },
+        aluminum: { label: "Aluminum tanks, no bladder (pre SB-78B)", main: 30.6, aux: 18.3 }
+      }
+    },
+    chart: { x: [91, 103], y: [1500, 2500], lat: [-3.5, 3.5] }
+  }
+};
+
+/* =====================================================================
+   UNITS
+   ===================================================================== */
+const LB_KG = 0.45359237, IN_MM = 25.4, GAL_L = 3.785411784;
+const UNITS = {
+  imp: { name: "lb · in · US gal", w: [1, "lb", 1], arm: [1, "in", 1], cg: 2, armP: 2, fuel: [1, "US gal", 1], mom: [1, "lb·in"], rate: [1, "US gal/h", 1], latArm: 1, latCg: 2 },
+  met: { name: "kg · mm · L",      w: [LB_KG, "kg", 1], arm: [IN_MM, "mm", 0], cg: 1, armP: 1, fuel: [GAL_L, "L", 1], mom: [LB_KG * IN_MM, "kg·mm"], rate: [GAL_L, "L/h", 1], latArm: 0, latCg: 1 }
+};
+let U = UNITS.imp;
+const nf = (n, d) => (Number.isFinite(n) ? n : 0).toLocaleString("en-GB", { minimumFractionDigits: d, maximumFractionDigits: d });
+const fW = (lb, d) => nf(lb * U.w[0], d ?? U.w[2]);
+const fWu = (lb, d) => fW(lb, d) + " " + U.w[1];
+const fA = (inch, d) => nf(inch * U.arm[0], d ?? U.arm[2]);
+const fCG = inch => nf(inch * U.arm[0], U.cg);
+const fCGu = inch => fCG(inch) + " " + U.arm[1];
+const fLat = inch => nf(inch * U.arm[0], U.latCg);
+const fM = m => nf(m * U.mom[0], 0);
+const fF = gal => nf(gal * U.fuel[0], U.fuel[2]);
+const fFu = gal => fF(gal) + " " + U.fuel[1];
+const fT = min => { min = Math.max(0, Math.round(min)); return Math.floor(min / 60) + ":" + String(min % 60).padStart(2, "0"); };
+const fBy = inch => { const v = inch * U.arm[0], d = U === UNITS.imp ? 2 : 1; return (v < 10 ** -d ? "less than " + nf(10 ** -d, d) : nf(v, d)) + " " + U.arm[1]; };
+const sideLat = inch => (Math.abs(inch) < 0.005 ? "0" : fLat(Math.abs(inch)) + (inch > 0 ? " R" : " L"));
+
+/* =====================================================================
+   STORAGE (falls back to memory if the browser blocks it)
+   ===================================================================== */
+const store = (() => {
+  try { localStorage.setItem("__wb", "1"); localStorage.removeItem("__wb"); return { s: localStorage, persistent: true }; }
+  catch (e) { const m = {}; return { s: { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }, persistent: false }; }
+})();
+const KEY = "wb.v1";
+function loadState() {
+  try { const j = JSON.parse(store.s.getItem(KEY)); if (j && typeof j === "object") return j; } catch (e) {}
+  return null;
+}
+function saveState() { try { store.s.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+
+const blankLoad = () => ({ flightRef: "", mainGal: 0, auxGal: 0, flightMin: 0, items: {}, removed: {} });
+let S = Object.assign({
+  units: "imp",
+  airframes: [],
+  current: null,
+  settings: { burnGph: 60 / GAL_L, reserveMin: 20 },
+  load: blankLoad()
+}, loadState() || {});
+S.load = Object.assign(blankLoad(), S.load || {});
+U = UNITS[S.units] || UNITS.imp;
+
+/* =====================================================================
+   CALCULATION
+   ===================================================================== */
+const EPS = 1e-6;
+function interp(pts, v) { // pts sorted by [0]; returns [1] at v (clamped)
+  if (v <= pts[0][0]) return pts[0][1];
+  for (let i = 1; i < pts.length; i++) {
+    if (v <= pts[i][0]) { const [a0, a1] = pts[i - 1], [b0, b1] = pts[i]; return a1 + (b1 - a1) * (v - a0) / (b0 - a0); }
+  }
+  return pts[pts.length - 1][1];
+}
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+function total(rows) {
+  let W = 0, M = 0, L = 0;
+  for (const r of rows) { W += r.w; M += r.w * r.arm; L += r.w * r.lat; }
+  return { w: W, m: M, l: L, cg: W ? M / W : 0, lat: W ? L / W : 0 };
+}
+function checkPoint(T, p) {
+  const out = [];
+  const L = T.limits;
+  if (p.w > L.maxW + EPS) out.push({ code: "heavy", by: p.w - L.maxW });
+  if (p.w < L.minW - EPS) out.push({ code: "light", by: L.minW - p.w });
+  const wc = clamp(p.w, L.minW, L.maxW);
+  const fwd = interp(T.longFwd, wc), aft = interp(T.longAft, wc);
+  if (p.cg < fwd - EPS) out.push({ code: "fwd", by: fwd - p.cg, limit: fwd });
+  if (p.cg > aft + EPS) out.push({ code: "aft", by: p.cg - aft, limit: aft });
+  const xc = clamp(p.cg, T.latRight[0][0], T.latRight[T.latRight.length - 1][0]);
+  const rl = interp(T.latRight, xc), ll = interp(T.latLeft, xc);
+  if (p.lat > rl + EPS) out.push({ code: "latR", by: p.lat - rl, limit: rl });
+  if (p.lat < ll - EPS) out.push({ code: "latL", by: ll - p.lat, limit: ll });
+  return out;
+}
+
+function compute(T, af, load, settings) {
+  const rows = [];
+  rows.push({ label: "Basic empty weight" + (af.reg ? " (" + af.reg + ")" : ""), w: af.bew, arm: af.arm, lat: af.lat });
+  for (const r of T.removables) if (load.removed[r.id]) rows.push({ label: r.label, w: r.w, arm: r.arm, lat: r.lat });
+  for (const s of T.stations) { const w = +load.items[s.id] || 0; if (w > 0) rows.push({ label: s.label, w, arm: s.arm, lat: s.lat, id: s.id }); }
+  const zf = total(rows);
+
+  const tanks = T.fuel.tanks, dens = T.fuel.density;
+  const fuelGal = { main: Math.max(0, +load.mainGal || 0), aux: Math.max(0, +load.auxGal || 0) };
+  const fuelRows = [];
+  for (const k of ["main", "aux"]) if (fuelGal[k] > 0) fuelRows.push({ label: tanks[k].label + " " + "(" + "@@F" + k + ")", tank: k, w: fuelGal[k] * dens, arm: tanks[k].arm, lat: tanks[k].lat });
+  const to = total(rows.concat(fuelRows));
+
+  // Planned burn, aux first
+  const burnGal = Math.max(0, settings.burnGph * (+load.flightMin || 0) / 60);
+  let left = burnGal; const burned = {};
+  for (const k of T.fuel.burnOrder) { burned[k] = Math.min(fuelGal[k], left); left -= burned[k]; }
+  const shortfall = left;
+  const remain = { main: fuelGal.main - burned.main, aux: fuelGal.aux - burned.aux };
+  const burnRows = [];
+  for (const k of T.fuel.burnOrder) if (burned[k] > 0) burnRows.push({ label: "Planned burn — " + tanks[k].label.toLowerCase(), tank: k, burn: true, w: -burned[k] * dens, arm: tanks[k].arm, lat: tanks[k].lat });
+  const ld = total(rows.concat(fuelRows, burnRows));
+
+  // CG path from takeoff to zero usable fuel (sampled), split at landing
+  const state = (m, a) => total(rows.concat([
+    { w: m * dens, arm: tanks.main.arm, lat: tanks.main.lat },
+    { w: a * dens, arm: tanks.aux.arm, lat: tanks.aux.lat }]));
+  const path = [];
+  const N = 40;
+  let m = fuelGal.main, a = fuelGal.aux;
+  const pushSeg = (tank) => {
+    const start = tank === "aux" ? a : m;
+    for (let i = 1; i <= N; i++) {
+      const q = start * (1 - i / N);
+      if (tank === "aux") a = q; else m = q;
+      const p = state(m, a); p.fuel = m + a; path.push(p);
+    }
+  };
+  const p0 = state(m, a); p0.fuel = m + a; path.push(p0);
+  for (const k of T.fuel.burnOrder) if ((k === "aux" ? a : m) > 0) pushSeg(k);
+  const landFuel = remain.main + remain.aux;
+
+  return { rows, fuelRows, burnRows, zf, to, ld, path, fuelGal, burnGal, burned, remain, landFuel, shortfall };
+}
+
+function assess(T, af, load, settings, R) {
+  const issues = []; // {sev:'stop'|'caution'|'info', text}
+  const L = T.limits;
+  const cap = T.fuel.capacity[af.tank] || T.fuel.capacity.bladder;
+  const add = (sev, text) => issues.push({ sev, text });
+  const it = id => +load.items[id] || 0;
+
+  if (it("pilot") <= 0) add("stop", "Enter pilot weight. Minimum crew is one pilot in the right front seat.");
+
+  // seat + baggage and compartment limits
+  const seats = {};
+  for (const s of T.stations) if (s.seat) seats[s.seat] = (seats[s.seat] || 0) + it(s.id);
+  for (const k in seats) if (seats[k] > L.seatMax + EPS)
+    add("stop", `${T.seatNames[k]}: occupant + baggage ${fWu(seats[k])} exceeds ${fWu(L.seatMax, 0)} per seat.`);
+  for (const s of T.stations) {
+    if (s.bag && it(s.id) > L.bagMax + EPS) add("stop", `${s.label}: ${fWu(it(s.id))} exceeds ${fWu(L.bagMax, 0)} compartment limit.`);
+    if (s.max && it(s.id) > s.max + EPS) add("stop", `${s.label}: ${fWu(it(s.id))} exceeds ${fWu(s.max, 0)} limit.`);
+  }
+
+  // fuel capacity
+  if (R.fuelGal.main > cap.main + EPS) add("stop", `Main fuel ${fFu(R.fuelGal.main)} exceeds usable capacity ${fFu(cap.main)}.`);
+  if (R.fuelGal.aux > cap.aux + EPS) add("stop", `Aux fuel ${fFu(R.fuelGal.aux)} exceeds usable capacity ${fFu(cap.aux)}.`);
+
+  // planned fuel
+  const reserveGal = settings.burnGph * settings.reserveMin / 60;
+  if (!(+load.flightMin > 0)) add("info", "Enter planned flight time to check landing CG and fuel reserve.");
+  else if (R.shortfall > EPS) add("stop", `Planned burn ${fFu(R.burnGal)} is more than usable fuel on board ${fFu(R.fuelGal.main + R.fuelGal.aux)} (short by ${fFu(R.shortfall)}). Fuel exhaustion.`);
+  else if (R.landFuel < reserveGal - EPS) add("stop", `Landing fuel ${fFu(R.landFuel)} is below your ${settings.reserveMin} min reserve (${fFu(reserveGal)}). Short by ${fFu(reserveGal - R.landFuel)}.`);
+
+  // CG / weight at each condition
+  const name = { to: "Takeoff", ld: "Landing", zf: "Zero usable fuel" };
+  const describe = (c) => ({
+    heavy: `over maximum gross weight by ${fWu(c.by)}`,
+    light: `under minimum gross weight by ${fWu(c.by)}`,
+    fwd: `CG is forward of the ${fCGu(c.limit)} limit by ${fBy(c.by)}`,
+    aft: `CG is aft of the ${fCGu(c.limit)} limit by ${fBy(c.by)}`,
+    latR: `lateral CG is right of limit by ${fLat(c.by)} ${U.arm[1]}`,
+    latL: `lateral CG is left of limit by ${fLat(c.by)} ${U.arm[1]}`
+  })[c.code];
+  const conds = { to: R.to, ld: R.ld, zf: R.zf };
+  const status = {};
+  for (const k of ["to", "ld", "zf"]) {
+    if (k === "ld" && !(+load.flightMin > 0)) { status[k] = null; continue; }
+    const c = checkPoint(T, conds[k]);
+    status[k] = c.length === 0;
+    for (const x of c) {
+      // weight-only items reported once at the relevant condition
+      if (x.code === "heavy" && k !== "to") continue;
+      if (x.code === "light" && k !== "zf") continue;
+      add("stop", `${name[k]}: ${describe(x)}.`);
+    }
+  }
+  // anywhere along the burn
+  if (status.to && status.zf) {
+    const bad = R.path.find(p => checkPoint(T, p).some(c => c.code !== "light"));
+    if (bad) add("stop", `CG leaves limits during the fuel burn, at about ${fFu(bad.fuel)} remaining.`);
+  }
+
+  // informational items from the POH
+  const occupants = ["lfp", "arp", "alp"].reduce((s, id) => s + it(id), 0);
+  if (it("pilot") > 0 && occupants === 0 && it("pilot") < L.soloMin)
+    add("caution", `Solo pilot under ${fWu(L.soloMin, 0)}: POH requires a W&B calculation; removable ballast may be needed to keep CG at or forward of the aft limit.`);
+  if (R.to.w > L.vneWeight + EPS) add("info", `Takeoff weight over ${fWu(L.vneWeight, 0)}: Vne 120 KIAS (130 KIAS at or below).`);
+  const doorsOff = T.removables.filter(r => r.door && load.removed[r.id]);
+  if (doorsOff.length) add("info", "Doors removed: 100 KIAS maximum. All seat belts buckled, loose items secured.");
+  if (doorsOff.some(r => r.left)) add("caution", "Flight with left door(s) removed is not recommended: loose objects may damage the tail rotor (POH 4-9).");
+  if (it("lfp") > 0 && !load.removed.ctl) add("info", "Left front seat occupied: remove left seat controls if the occupant is not a rated helicopter pilot (POH 4-5).");
+  return { issues, status, reserveGal };
+}
+
+/* =====================================================================
+   SELF-CHECK: reproduce POH Section 6 sample (page 6-6)
+   ===================================================================== */
+function selfCheck() {
+  const T = TYPES.R44;
+  const af = { bew: 1460, arm: 106.2, lat: 0.2, tank: "bladder" };
+  const load = { mainGal: 29.5, auxGal: 17.0, flightMin: 0, removed: { dFR: true },
+    items: { pilot: 170, lfp: 170, arp: 160, alp: 130, bfr: 10, bfl: 10, bal: 10, accR: 5 } };
+  const R = compute(T, af, load, { burnGph: 15, reserveMin: 20 });
+  const r1 = x => Math.round(x * 10) / 10;
+  const ok = r1(R.zf.w) === 2117.5 && r1(R.zf.cg) === 92.7 && r1(R.zf.lat) === 0.3 &&
+             r1(R.to.w) === 2396.5 && r1(R.to.cg) === 94.1 && r1(R.to.lat) === -0.1 &&
+             Math.abs(R.to.m - 225532) < 1;
+  const el = document.getElementById("selfcheck");
+  el.className = "selfcheck " + (ok ? "ok" : "bad");
+  el.textContent = ok
+    ? "PASSED ✓ (takeoff 2396.5 lb @ 94.1 in, lateral −0.1 in; zero fuel 2117.5 lb @ 92.7 in)"
+    : `FAILED ✕ — got takeoff ${r1(R.to.w)} lb @ ${r1(R.to.cg)} in. Do not use this app until fixed.`;
+  return ok;
+}
+
+/* =====================================================================
+   UI HELPERS
+   ===================================================================== */
+const $ = id => document.getElementById(id);
+function h(tag, attrs = {}, ...kids) {
+  const e = document.createElement(tag);
+  for (const k in attrs) {
+    if (k === "class") e.className = attrs[k];
+    else if (k.startsWith("on")) e.addEventListener(k.slice(2), attrs[k]);
+    else if (attrs[k] !== undefined && attrs[k] !== null && attrs[k] !== false) e.setAttribute(k, attrs[k]);
+  }
+  for (const c of kids.flat()) if (c != null) e.append(c.nodeType ? c : document.createTextNode(c));
+  return e;
+}
+const parseNum = v => { const n = parseFloat(String(v).replace(",", ".")); return Number.isFinite(n) ? n : 0; };
+const trimNum = (n, d) => { const s = (Math.round(n * 10 ** d) / 10 ** d).toFixed(d); return d ? s.replace(/\.?0+$/, "") : s; };
+const currentAF = () => S.airframes.find(a => a.id === S.current) || null;
+
+// numeric field bound to an internal (imperial) value
+function numField({ label, kind, get, set, hint, id }) {
+  const fac = kind === "w" ? U.w[0] : kind === "arm" ? U.arm[0] : kind === "fuel" ? U.fuel[0] : kind === "rate" ? U.rate[0] : 1;
+  const unit = kind === "w" ? U.w[1] : kind === "arm" ? U.arm[1] : kind === "fuel" ? U.fuel[1] : kind === "rate" ? U.rate[1] : kind === "min" ? "min" : "";
+  const dec = kind === "arm" ? U.armP + 1 : kind === "min" ? 0 : 2;
+  const v = get();
+  const inp = h("input", { type: "text", inputmode: "decimal", class: "num", id, autocomplete: "off",
+    value: v ? trimNum(v * fac, dec) : "", placeholder: "0" });
+  inp.addEventListener("input", () => { set(parseNum(inp.value) / fac); saveState(); renderOutputs(); });
+  inp.addEventListener("focus", () => inp.select());
+  return h("div", { class: "field" },
+    h("label", { for: id }, label),
+    h("div", { class: "inwrap" }, inp, h("span", { class: "unit" }, unit)),
+    hint ? h("div", { class: "hint" }, hint) : null);
+}
+
+/* =====================================================================
+   RENDER: inputs
+   ===================================================================== */
+function renderInputs() {
+  const T = TYPES.R44;
+  $("unitBtn").textContent = U.name.replace(" US gal", " gal") + " ⇄";
+  $("unitBtn").title = "Switch to " + (S.units === "imp" ? UNITS.met.name : UNITS.imp.name);
+  $("flightRef").value = S.load.flightRef || "";
+
+  const occ = $("occFields"), bag = $("bagFields"); occ.innerHTML = ""; bag.innerHTML = "";
+  for (const s of T.stations) {
+    const f = numField({ id: "st_" + s.id, label: s.label, kind: "w",
+      hint: s.max ? `Max ${fWu(s.max, 0)}` : s.bag ? `Max ${fWu(T.limits.bagMax, 0)}` : null,
+      get: () => S.load.items[s.id] || 0, set: v => { S.load.items[s.id] = v; } });
+    (s.group === "occ" ? occ : bag).append(f);
+  }
+  const rem = $("removeFields"); rem.innerHTML = "";
+  for (const r of T.removables) {
+    const cb = h("input", { type: "checkbox", id: "rm_" + r.id });
+    cb.checked = !!S.load.removed[r.id];
+    cb.addEventListener("change", () => { S.load.removed[r.id] = cb.checked; saveState(); renderOutputs(); });
+    rem.append(h("label", { for: "rm_" + r.id }, cb, `${r.label} (${fW(r.w)} ${U.w[1]})`));
+  }
+
+  const af = currentAF();
+  const cap = T.fuel.capacity[af ? af.tank : "bladder"];
+  const ff = $("fuelFields"); ff.innerHTML = "";
+  const fuelF = (k, label) => {
+    const f = numField({ id: "fu_" + k, label, kind: "fuel", hint: `Usable capacity ${fFu(cap[k])}`,
+      get: () => S.load[k + "Gal"], set: v => { S.load[k + "Gal"] = v; } });
+    const btn = h("button", { type: "button", class: "small", onclick: () => { S.load[k + "Gal"] = cap[k]; saveState(); renderInputs(); renderOutputs(); } }, "Full");
+    f.querySelector(".inwrap").append(btn);
+    return f;
+  };
+  ff.append(fuelF("main", "Main tank fuel at takeoff"), fuelF("aux", "Aux tank fuel at takeoff"));
+  ff.append(numField({ id: "fu_time", label: "Planned flight time", kind: "min",
+    hint: "Minutes, takeoff to landing", get: () => S.load.flightMin, set: v => { S.load.flightMin = v; } }));
+
+  const sf = $("settingsFields"); sf.innerHTML = "";
+  sf.append(numField({ id: "set_burn", label: "Fuel burn rate", kind: "rate", get: () => S.settings.burnGph, set: v => { S.settings.burnGph = v; } }));
+  sf.append(numField({ id: "set_res", label: "Fuel reserve", kind: "min", hint: "Minutes at the burn rate above", get: () => S.settings.reserveMin, set: v => { S.settings.reserveMin = v; } }));
+
+  renderAirframes();
+}
+
+function renderAirframes() {
+  const sel = $("afSelect"); sel.innerHTML = "";
+  if (!S.airframes.length) sel.append(h("option", { value: "" }, "No airframes yet: tap + Add"));
+  for (const a of S.airframes) sel.append(h("option", { value: a.id, selected: a.id === S.current ? "" : null }, `${a.reg || "(no reg)"} · ${TYPES[a.type].name}`));
+  const af = currentAF();
+  $("afEdit").disabled = !af; $("afDel").disabled = !af;
+  $("afSummary").textContent = af
+    ? `Basic empty weight ${fWu(af.bew)} · arm ${fA(af.arm, U.armP)} ${U.arm[1]} · lateral ${sideLat(af.lat)} ${U.arm[1]} · ${TYPES[af.type].fuel.capacity[af.tank].label}${af.wbDate ? " · W&B dated " + af.wbDate : ""}${af.serial ? " · S/N " + af.serial : ""}`
+    : "Add an airframe using the figures from its current weight & balance record.";
+  $("storeNote").textContent = store.persistent ? "" : "Browser storage is blocked here: airframes will not be kept. Use Export backup.";
+}
+
+function openAFPanel(edit) {
+  const p = $("afPanel"); p.hidden = false; p.innerHTML = "";
+  const src = edit ? Object.assign({}, currentAF()) : { type: "R44", reg: "", serial: "", bew: 0, arm: 0, lat: 0, tank: "bladder", wbDate: "", notes: "" };
+  const tmp = Object.assign({}, src);
+  const T = TYPES[tmp.type];
+  const txt = (key, label, type = "text", ph = "") => {
+    const i = h("input", { type, id: "af_" + key, value: tmp[key] || "", placeholder: ph });
+    i.addEventListener("input", () => { tmp[key] = i.value; });
+    return h("div", { class: "field" }, h("label", { for: "af_" + key }, label), i);
+  };
+  const num = (key, label, kind, hint) => {
+    const fac = kind === "w" ? U.w[0] : U.arm[0];
+    const i = h("input", { type: "text", inputmode: "decimal", class: "num", id: "af_" + key,
+      value: tmp[key] ? trimNum(tmp[key] * fac, kind === "w" ? 2 : U.armP + 1) : "" });
+    i.addEventListener("input", () => { tmp[key] = parseNum(i.value) / fac; });
+    return h("div", { class: "field" }, h("label", { for: "af_" + key }, label),
+      h("div", { class: "inwrap" }, i, h("span", { class: "unit" }, kind === "w" ? U.w[1] : U.arm[1])),
+      hint ? h("div", { class: "hint" }, hint) : null);
+  };
+  const tankSel = h("select", { id: "af_tank" });
+  for (const k in T.fuel.capacity) tankSel.append(h("option", { value: k, selected: k === tmp.tank ? "" : null }, T.fuel.capacity[k].label));
+  tankSel.addEventListener("change", () => { tmp.tank = tankSel.value; });
+  const typeSel = h("select", { id: "af_type", disabled: "" }, h("option", { value: "R44" }, "Robinson R44 (more types coming)"));
+  const msg = h("div", { class: "muted", style: "margin-top:6px" });
+
+  p.append(
+    h("h3", { style: "margin-top:0" }, edit ? "Edit airframe" : "New airframe"),
+    h("div", { class: "grid" },
+      h("div", { class: "field" }, h("label", { for: "af_type" }, "Type"), typeSel),
+      txt("reg", "Registration", "text", "e.g. G-ABCD"),
+      txt("serial", "Serial number (optional)"),
+      txt("wbDate", "W&B record date", "date"),
+      num("bew", "Basic empty weight", "w"),
+      num("arm", "Longitudinal arm (CG)", "arm", "Inches/mm from datum, as on the W&B record"),
+      num("lat", "Lateral arm (CG)", "arm", "+ = right, − = left"),
+      h("div", { class: "field" }, h("label", { for: "af_tank" }, "Fuel tanks"), tankSel)
+    ),
+    txt("notes", "Notes (optional)"),
+    msg,
+    h("div", { class: "row", style: "margin-top:10px" },
+      h("button", { type: "button", class: "primary", onclick: () => {
+        if (!(tmp.bew > 0) || !(tmp.arm > 0)) { msg.textContent = "Enter basic empty weight and longitudinal arm."; msg.style.color = "var(--crit-ink)"; return; }
+        if (tmp.arm < 80 || tmp.arm > 125) { msg.textContent = `Arm ${fA(tmp.arm, U.armP)} ${U.arm[1]} looks unusual for an R44 (expect about ${fA(100, 0)}–${fA(110, 0)} ${U.arm[1]}). Check the units, then tap Save again to confirm.`; msg.style.color = "var(--warn-ink)";
+          if (!tmp._confirmed) { tmp._confirmed = true; return; } }
+        delete tmp._confirmed;
+        if (edit) Object.assign(currentAF(), tmp);
+        else { tmp.id = "af" + Date.now().toString(36); S.airframes.push(tmp); S.current = tmp.id; }
+        saveState(); p.hidden = true; renderInputs(); renderOutputs();
+      } }, "Save airframe"),
+      h("button", { type: "button", onclick: () => { p.hidden = true; } }, "Cancel"))
+  );
+  p.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+/* =====================================================================
+   RENDER: outputs
+   ===================================================================== */
+function renderOutputs() {
+  const af = currentAF();
+  const T = TYPES[af ? af.type : "R44"];
+  $("densityTxt").textContent = U === UNITS.imp ? `${T.fuel.density} lb/US gal` : `${nf(T.fuel.density * LB_KG / GAL_L, 3)} kg/L`;
+  $("dataSource").textContent = "Data source: " + T.source;
+  $("printHead").innerHTML = "";
+  const st = $("status");
+  if (!af) {
+    st.className = "status wait"; st.innerHTML = '<span class="icon">ℹ</span><span>Add an airframe to start.</span>';
+    $("kpis").innerHTML = ""; $("issues").innerHTML = ""; $("sheet").innerHTML = ""; $("longChart").innerHTML = ""; $("latChart").innerHTML = "";
+    $("fuelSummary").textContent = "";
+    return;
+  }
+  const R = compute(T, af, S.load, S.settings);
+  const A = assess(T, af, S.load, S.settings, R);
+
+  // print header
+  $("printHead").append(
+    h("div", { style: "font-size:16px;font-weight:700" }, `Weight & Balance — ${af.reg || ""} (${T.name})`),
+    h("div", {}, `Printed ${new Date().toLocaleString("en-GB")} · Units: ${U.name}${S.load.flightRef ? " · " + S.load.flightRef : ""}`),
+    h("div", {}, `Burn ${nf(S.settings.burnGph * U.rate[0], 1)} ${U.rate[1]} · Reserve ${S.settings.reserveMin} min · Planned flight ${fT(S.load.flightMin)} · W&B record ${af.wbDate || "date not set"}`),
+    h("hr"));
+
+  // status banner
+  const stops = A.issues.filter(i => i.sev === "stop").length;
+  if (stops) { st.className = "status stop"; st.innerHTML = `<span class="icon" aria-hidden="true">✕</span><span>NOT WITHIN LIMITS: ${stops} problem${stops > 1 ? "s" : ""}. Do not fly as planned.</span>`; }
+  else if (A.status.ld === null) { st.className = "status wait"; st.innerHTML = '<span class="icon" aria-hidden="true">ℹ</span><span>Takeoff and zero-fuel within limits. Enter flight time to check landing and reserve.</span>'; }
+  else { st.className = "status ok"; st.innerHTML = '<span class="icon" aria-hidden="true">✓</span><span>Within weight, CG and fuel limits for the planned flight.</span>'; }
+
+  // KPIs
+  const kp = $("kpis"); kp.innerHTML = "";
+  const kpi = (title, p, ok) => h("div", { class: "kpi" },
+    h("div", { class: "k" }, title),
+    h("div", { class: "v" }, fWu(p.w)),
+    h("div", { class: "s " + (ok === null ? "" : ok ? "ok" : "bad") }, `CG ${fCGu(p.cg)} · lat ${sideLat(p.lat)} ${U.arm[1]} ` + (ok === null ? "" : ok ? "✓" : "✕")));
+  kp.append(kpi("Takeoff", R.to, A.status.to),
+    kpi("Landing" + (+S.load.flightMin > 0 ? ` (after ${fT(S.load.flightMin)})` : ""), +S.load.flightMin > 0 ? R.ld : R.to, A.status.ld),
+    kpi("Zero usable fuel", R.zf, A.status.zf));
+
+  // issues
+  const ul = $("issues"); ul.innerHTML = "";
+  const order = { stop: 0, caution: 1, info: 2 }, tag = { stop: "✕ STOP", caution: "! CAUTION", info: "ℹ NOTE" };
+  for (const i of A.issues.sort((a, b) => order[a.sev] - order[b.sev]))
+    ul.append(h("li", { class: i.sev }, h("span", { class: "tag" }, tag[i.sev]), h("span", {}, i.text)));
+
+  // fuel summary
+  const totalGal = R.fuelGal.main + R.fuelGal.aux, rate = S.settings.burnGph;
+  const endur = rate > 0 ? totalGal / rate * 60 : 0;
+  const maxFlight = rate > 0 ? Math.max(0, (totalGal - A.reserveGal) / rate * 60) : 0;
+  $("fuelSummary").textContent = `Fuel on board ${fFu(totalGal)} (${fWu(totalGal * T.fuel.density)}). Endurance ${fT(endur)} · max flight time keeping ${S.settings.reserveMin} min reserve: ${fT(maxFlight)}` +
+    (+S.load.flightMin > 0 ? ` · planned burn ${fFu(R.burnGal)} · landing fuel ${fFu(R.landFuel)} (main ${fF(R.remain.main)}, aux ${fF(R.remain.aux)})` : "");
+
+  renderTable(T, R, A);
+  renderCharts(T, R, A);
+}
+
+function renderTable(T, R, A) {
+  const t = $("sheet"); t.innerHTML = "";
+  t.append(h("thead", {}, h("tr", {},
+    h("th", {}, "Item"), h("th", {}, `Weight (${U.w[1]})`), h("th", {}, `Arm (${U.arm[1]})`), h("th", {}, `Moment (${U.mom[1]})`),
+    h("th", {}, `Lat arm (${U.arm[1]})`), h("th", {}, `Lat moment (${U.mom[1]})`), h("th", {}, "Limits"))));
+  const tb = h("tbody");
+  const fuelLabel = r => r.tank ? r.label.replace("@@F" + r.tank, fFu(Math.abs(r.w) / T.fuel.density)) : r.label;
+  const row = r => tb.append(h("tr", {},
+    h("td", {}, fuelLabel(r)), h("td", {}, fW(r.w)), h("td", {}, fA(r.arm)), h("td", {}, fM(r.w * r.arm)),
+    h("td", {}, nf(r.lat * U.arm[0], U.latArm)), h("td", {}, fM(r.w * r.lat)), h("td", {}, "")));
+  const sub = (label, p, ok) => tb.append(h("tr", { class: "sub" },
+    h("td", {}, label), h("td", {}, fW(p.w)), h("td", {}, "CG " + fCG(p.cg)), h("td", {}, fM(p.m)),
+    h("td", {}, "CG " + fLat(p.lat)), h("td", {}, fM(p.l)),
+    h("td", { class: ok === null ? "" : ok ? "ok" : "bad" }, ok === null ? "—" : ok ? "✓ within" : "✕ outside")));
+  for (const r of R.rows) row(r);
+  sub("Zero usable fuel", R.zf, A.status.zf);
+  for (const r of R.fuelRows) row(r);
+  sub("Takeoff", R.to, A.status.to);
+  if (+S.load.flightMin > 0) {
+    for (const r of R.burnRows) row(Object.assign({}, r, { label: r.label + ` (${fFu(-r.w / T.fuel.density)})` }));
+    sub(`Landing (after ${fT(S.load.flightMin)})`, R.ld, A.status.ld);
+  }
+  t.append(tb);
+}
+
+/* =====================================================================
+   CHARTS (inline SVG, no libraries)
+   ===================================================================== */
+function niceTicks(a, b, target) {
+  const raw = (b - a) / target, mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(s => s * mag).find(s => s >= raw) || raw;
+  const out = []; for (let v = Math.ceil(a / step - 1e-9) * step; v <= b + 1e-9; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+const SVGNS = "http://www.w3.org/2000/svg";
+function s(tag, attrs = {}, text) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  if (text != null) e.textContent = text;
+  return e;
+}
+function chart(box, cfg) {
+  box.innerHTML = "";
+  const W = 640, H = cfg.h, m = { l: 58, r: 16, t: 26, b: 40 };
+  const iw = W - m.l - m.r, ih = H - m.t - m.b;
+  const X = v => m.l + (v - cfg.x[0]) / (cfg.x[1] - cfg.x[0]) * iw;
+  const Y = v => m.t + ih - (v - cfg.y[0]) / (cfg.y[1] - cfg.y[0]) * ih;
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": cfg.title });
+  svg.append(s("text", { x: m.l, y: 15, class: "title" }, cfg.title));
+  // grid + ticks
+  for (const v of niceTicks(cfg.x[0], cfg.x[1], 10)) {
+    svg.append(s("line", { x1: X(v), x2: X(v), y1: m.t, y2: m.t + ih, stroke: "var(--grid)", "stroke-width": 1 }));
+    svg.append(s("text", { x: X(v), y: m.t + ih + 15, "text-anchor": "middle" }, cfg.xFmt(v)));
+  }
+  for (const v of niceTicks(cfg.y[0], cfg.y[1], 8)) {
+    svg.append(s("line", { x1: m.l, x2: m.l + iw, y1: Y(v), y2: Y(v), stroke: "var(--grid)", "stroke-width": 1 }));
+    svg.append(s("text", { x: m.l - 6, y: Y(v) + 4, "text-anchor": "end" }, cfg.yFmt(v)));
+  }
+  svg.append(s("rect", { x: m.l, y: m.t, width: iw, height: ih, fill: "none", stroke: "var(--axis)", "stroke-width": 1 }));
+  svg.append(s("text", { x: m.l + iw / 2, y: H - 6, "text-anchor": "middle" }, cfg.xLabel));
+  svg.append(s("text", { x: 14, y: m.t + ih / 2, "text-anchor": "middle", transform: `rotate(-90 14 ${m.t + ih / 2})` }, cfg.yLabel));
+  // envelope
+  svg.append(s("polygon", { points: cfg.env.map(p => X(p[0]) + "," + Y(p[1])).join(" "), fill: "var(--env-fill)", stroke: "var(--env-stroke)", "stroke-width": 2, "stroke-linejoin": "round" }));
+  // path
+  const line = (pts, dash) => {
+    if (pts.length < 2) return;
+    svg.append(s("polyline", { points: pts.map(p => X(p[0]).toFixed(1) + "," + Y(p[1]).toFixed(1)).join(" "), fill: "none",
+      stroke: "var(--series-1)", "stroke-width": 2, "stroke-linecap": "round", "stroke-linejoin": "round", "stroke-dasharray": dash || "none" }));
+  };
+  line(cfg.planned); line(cfg.beyond, "5 4");
+  // points with labels (simple collision avoidance)
+  const pts = cfg.points.map(p => ({ ...p, sx: X(p.x), sy: Y(p.y) })).sort((a, b) => a.sy - b.sy);
+  let lastY = -1e9;
+  for (const p of pts) { p.ly = Math.max(p.sy + 4, lastY + 15); lastY = p.ly; }
+  const tip = h("div", { class: "tip" });
+  for (const p of pts) {
+    const col = p.ok ? "var(--series-1)" : "var(--crit)";
+    svg.append(s("circle", { cx: p.sx, cy: p.sy, r: 6, fill: col, stroke: "var(--surface-1)", "stroke-width": 2 }));
+    if (!p.ok) svg.append(s("text", { x: p.sx, y: p.sy + 3.5, "text-anchor": "middle", style: "fill:#fff;font-size:9px;font-weight:700" }, "✕"));
+    const right = p.sx < m.l + iw - 120;
+    svg.append(s("text", { x: p.sx + (right ? 11 : -11), y: p.ly, "text-anchor": right ? "start" : "end", class: "lbl" }, p.label + (p.ok ? "" : " ✕")));
+    const hit = s("circle", { cx: p.sx, cy: p.sy, r: 16, fill: "transparent", style: "cursor:pointer" });
+    const show = () => { tip.innerHTML = p.tip; tip.style.display = "block";
+      const bw = box.clientWidth, sc = bw / W; let lx = p.sx * sc + 12; if (lx > bw - 190) lx = p.sx * sc - 200;
+      tip.style.left = Math.max(0, lx) + "px"; tip.style.top = Math.max(0, p.sy * sc - 10) + "px"; };
+    hit.addEventListener("pointerenter", show); hit.addEventListener("pointerdown", show);
+    hit.addEventListener("pointerleave", () => { tip.style.display = "none"; });
+    svg.append(hit);
+  }
+  box.append(svg, tip);
+}
+
+function renderCharts(T, R, A) {
+  const fa = U.arm[0], fw = U.w[0];
+  const env = T.longFwd.map(([w, x]) => [x * fa, w * fw]).concat(T.longAft.slice().reverse().map(([w, x]) => [x * fa, w * fw]));
+  const flown = +S.load.flightMin > 0;
+  const ldFuel = R.landFuel;
+  const planned = [], beyond = [];
+  for (const p of R.path) {
+    if (!flown || p.fuel >= ldFuel - 1e-9) planned.push(p); else beyond.push(p);
+  }
+  if (flown) { planned.push(R.ld); beyond.unshift(R.ld); } else { beyond.unshift(...planned.splice(0)); }
+  const mk = (p, label, ok) => ({ label, ok: ok !== false, p,
+    tip: `<strong>${label}</strong><br>${fWu(p.w)}<br>CG ${fCGu(p.cg)}<br>Lateral ${sideLat(p.lat)} ${U.arm[1]}` });
+  const same = (p, q) => Math.abs(p.w - q.w) < 0.05 && Math.abs(p.cg - q.cg) < 0.005;
+  const pts = [mk(R.to, "Takeoff", A.status.to)];
+  if (flown && same(R.ld, R.zf)) pts.push(mk(R.zf, "Landing = zero fuel", A.status.zf && A.status.ld));
+  else { if (flown) pts.push(mk(R.ld, "Landing", A.status.ld)); pts.push(mk(R.zf, "Zero fuel", A.status.zf)); }
+  const xd = [T.chart.x[0] * fa, T.chart.x[1] * fa];
+  const xFmt = v => nf(v, 0);
+
+  chart($("longChart"), {
+    title: "Longitudinal CG", h: 380, x: xd, y: [T.chart.y[0] * fw, T.chart.y[1] * fw],
+    xLabel: `Fuselage station (${U.arm[1]} from datum)`, yLabel: `Gross weight (${U.w[1]})`, xFmt, yFmt: v => nf(v, 0),
+    env, planned: planned.map(p => [p.cg * fa, p.w * fw]), beyond: beyond.map(p => [p.cg * fa, p.w * fw]),
+    points: pts.map(o => ({ ...o, x: o.p.cg * fa, y: o.p.w * fw }))
+  });
+  const lenv = T.latRight.map(([x, l]) => [x * fa, l * fa]).concat(T.latLeft.slice().reverse().map(([x, l]) => [x * fa, l * fa]));
+  chart($("latChart"), {
+    title: "Lateral CG (+ right / − left)", h: 250, x: xd, y: [T.chart.lat[0] * fa, T.chart.lat[1] * fa],
+    xLabel: `Fuselage station (${U.arm[1]} from datum)`, yLabel: `Lateral (${U.arm[1]})`, xFmt,
+    yFmt: v => (Math.abs(v) < 1e-9 ? "0" : nf(Math.abs(v), U === UNITS.imp ? 1 : 0) + (v > 0 ? "R" : "L")),
+    env: lenv, planned: planned.map(p => [p.cg * fa, p.lat * fa]), beyond: beyond.map(p => [p.cg * fa, p.lat * fa]),
+    points: pts.map(o => ({ ...o, x: o.p.cg * fa, y: o.p.lat * fa }))
+  });
+}
+
+/* =====================================================================
+   WIRING
+   ===================================================================== */
+$("unitBtn").addEventListener("click", () => {
+  S.units = S.units === "imp" ? "met" : "imp"; U = UNITS[S.units]; saveState();
+  const open = !$("afPanel").hidden; renderInputs(); renderOutputs(); if (open) $("afPanel").hidden = true;
+});
+$("printBtn").addEventListener("click", () => { renderOutputs(); try { window.print(); } catch (e) { alert("Printing is not available here. Open the app in Chrome, then use Save PDF."); } });
+$("flightRef").addEventListener("input", e => { S.load.flightRef = e.target.value; saveState(); });
+$("afSelect").addEventListener("change", e => { S.current = e.target.value || null; saveState(); renderInputs(); renderOutputs(); });
+$("afAdd").addEventListener("click", () => openAFPanel(false));
+$("afEdit").addEventListener("click", () => currentAF() && openAFPanel(true));
+$("afDel").addEventListener("click", () => {
+  const af = currentAF(); if (!af) return;
+  if (!confirm(`Delete airframe ${af.reg || ""}? This cannot be undone (unless you have a backup).`)) return;
+  S.airframes = S.airframes.filter(a => a !== af); S.current = S.airframes[0] ? S.airframes[0].id : null;
+  saveState(); renderInputs(); renderOutputs();
+});
+$("exportBtn").addEventListener("click", () => {
+  const blob = new Blob([JSON.stringify({ app: "wb", version: 1, exported: new Date().toISOString(), airframes: S.airframes, settings: S.settings }, null, 2)], { type: "application/json" });
+  const a = h("a", { href: URL.createObjectURL(blob), download: "wb-airframes-backup.json" }); document.body.append(a); a.click(); a.remove();
+});
+$("importBtn").addEventListener("click", () => $("importFile").click());
+$("importFile").addEventListener("change", async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!Array.isArray(j.airframes)) throw new Error("no airframes");
+    const valid = j.airframes.filter(a => a && TYPES[a.type] && a.bew > 0 && a.arm > 0);
+    let added = 0;
+    for (const a of valid) { if (!S.airframes.some(b => b.id === a.id)) { S.airframes.push(a); added++; } }
+    if (j.settings && j.settings.burnGph > 0) S.settings = j.settings;
+    if (!S.current && S.airframes[0]) S.current = S.airframes[0].id;
+    saveState(); renderInputs(); renderOutputs();
+    alert(`Imported ${added} airframe(s).`);
+  } catch (err) { alert("That file is not a valid backup."); }
+  e.target.value = "";
+});
+
+if (S.current && !currentAF()) S.current = S.airframes[0] ? S.airframes[0].id : null;
+selfCheck();
+renderInputs();
+renderOutputs();
+
+/* Offline support: register the service worker when served over http(s). */
+(function offline() {
+  const state = $("offlineState");
+  if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) {
+    state.textContent = "offline install not available from a local file"; return;
+  }
+  let reloading = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (!reloading) { reloading = true; location.reload(); } });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => {
+    const offer = w => { $("updateBar").style.display = "flex"; $("updateBtn").onclick = () => w.postMessage("SKIP_WAITING"); };
+    if (reg.waiting && navigator.serviceWorker.controller) offer(reg.waiting);
+    reg.addEventListener("updatefound", () => {
+      const w = reg.installing;
+      w.addEventListener("statechange", () => {
+        if (w.state === "installed" && navigator.serviceWorker.controller) offer(w);
+        if (w.state === "activated") state.textContent = "ready for offline use ✓";
+      });
+    });
+    if (reg.active) state.textContent = "ready for offline use ✓";
+    if (navigator.onLine) reg.update().catch(() => {});
+  }).catch(() => { state.textContent = "offline install failed"; });
+})();
+</script>
+</body>
+</html>
