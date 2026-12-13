@@ -30,7 +30,7 @@ Read this before changing anything. The owner is a helicopter pilot, new to codi
 - POH RTR 461, revised 26 Jan 2024. Weight and CG limits: Section 2, p. 2-3/2-4 (FAA approved 21 Feb 2014). Loading arms: Section 6, p. 6-4. Fuel capacity: p. 2-7. Fuel 6 lb/US gal.
 - CG envelope (p. 2-4), confirmed by the owner. Longitudinal: forward 92.0 in to 2200 lb, then 93.0 in at 2400 lb; aft 102.5 in to 2000 lb, then 98.0 in at 2400 lb; weight 1550–2400 lb. Lateral: ±3.0 in from 92 to 100 in, narrowing to ±1.5 in at 102.5 in.
 - Burn order: aux first (POH 7-10).
-- **Fill model (supplied by the owner, not in the POH):** the main tank fills alone to 48 L. Then main and aux fill together through the interconnect, in proportion to the space left in each, so both reach full together. The app takes one total fuel figure and calculates the split.
+- **Fill model (supplied by the owner, not in the POH):** the main tank fills alone to 48 L. Then main and aux fill together through the interconnect, in proportion to the space left in each, so both reach full together. The app takes one total fuel figure and calculates the split. The owner confirmed 48 L is treated as **usable** fuel, and checked the app's split against their own figures (13 Dec 2026).
 
 ## Owner preferences
 - Fuel burn 60 L/h, reserve 20 min (defaults, editable in Settings).
