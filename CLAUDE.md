@@ -1,0 +1,38 @@
+# Project notes: Helicopter Weight & Balance web app
+
+Read this before changing anything. The owner is a helicopter pilot, new to coding. Explain changes in plain English.
+
+## What this is
+- A single-page, offline-capable web app (PWA) for weight & balance planning: `index.html` (all HTML, CSS and JS, no libraries, no build step), `sw.js` (service worker), `manifest.webmanifest`, `icons/`.
+- Hosted on GitHub Pages from `main`, root folder: https://within-tolerance-commits.github.io/weight-balance-within-tolerance/
+- The owner uses it on an Android phone, installed to the home screen, often with no signal.
+- Supported types: **Robinson R44** (Raven I, 2400 lb). Planned: **R44 II**, **R22 Beta II**.
+
+## Safety rules (non-negotiable)
+1. **Never invent or guess aircraft data.** Every limit, arm, capacity and envelope point must come from the POH/RFM pages the owner supplies, or from the owner directly (label it as such). If something is missing, ask for the page.
+2. **The built-in self-check must pass.** `selfCheck()` reproduces the POH sample loading (R44 POH p. 6-6: takeoff 2396.5 lb @ 94.1 in, lateral −0.1 in; zero fuel 2117.5 lb @ 92.7 in) and tests the fuel split. Each new type gets its own self-check against its POH sample calculation.
+3. Warnings must stay **conservative and visible**: when unsure, warn. Never silently clamp or hide an out-of-limit condition.
+4. Keep the "planning aid only, POH is the authority" notice.
+
+## How to work on it
+- Work on a branch named for the version (e.g. `v1.3.0`). Never commit straight to `main`. The owner says "merge" after checking.
+- On every release: bump `VERSION` in `sw.js` **and** `#appVersion` in `index.html` to the same number. Without the `sw.js` bump, phones keep the old version.
+- Add any new file the app needs to `FILES` in `sw.js`, so it works offline.
+- Test in Playwright (Chromium is preinstalled) at phone size (412 px wide): self-check passes, a passing and a failing loading behave correctly, the units toggle works, there are no console errors. Test offline by serving over http, loading once, then `context.setOffline(true)` and reloading.
+- **Saved data must survive updates.** Airframes and the last load live in `localStorage` under `wb.v1`. If the data shape changes, migrate old data on load (see the v1.1 → v1.2 fuel migration) and never drop airframes.
+- Batch the owner's requests into one version where possible (one check, one update).
+
+## Data model (internal units: lb, inches from datum, US gal)
+- `TYPES.<code>`: per-type data: limits, the longitudinal envelope as forward/aft boundary lists `[weight, station]`, the lateral envelope `[station, limit]`, stations, removables (doors, controls), fuel tanks, capacities, burn order and fill model, chart ranges, and a source string. Add a new type as a new entry; airframes reference it by `type`.
+- Units toggle is display-only: values are converted for display and input. Conversions: lb→kg 0.45359237, in→mm 25.4, US gal→L 3.785411784.
+
+## R44 data sources
+- POH RTR 461, revised 26 Jan 2024. Weight and CG limits: Section 2, p. 2-3/2-4 (FAA approved 21 Feb 2014). Loading arms: Section 6, p. 6-4. Fuel capacity: p. 2-7. Fuel 6 lb/US gal.
+- CG envelope (p. 2-4), confirmed by the owner. Longitudinal: forward 92.0 in to 2200 lb, then 93.0 in at 2400 lb; aft 102.5 in to 2000 lb, then 98.0 in at 2400 lb; weight 1550–2400 lb. Lateral: ±3.0 in from 92 to 100 in, narrowing to ±1.5 in at 102.5 in.
+- Burn order: aux first (POH 7-10).
+- **Fill model (supplied by the owner, not in the POH):** the main tank fills alone to 48 L. Then main and aux fill together through the interconnect, in proportion to the space left in each, so both reach full together. The app takes one total fuel figure and calculates the split.
+
+## Owner preferences
+- Fuel burn 60 L/h, reserve 20 min (defaults, editable in Settings).
+- PDF via the browser's print / Save as PDF.
+- Future: other performance calculations (e.g. hover ceilings) as separate sections.

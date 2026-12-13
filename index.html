@@ -230,7 +230,7 @@
   <section class="card" id="tableCard">
     <h2>Load sheet</h2>
     <div class="tablewrap"><table id="sheet"></table></div>
-    <div class="muted" style="margin-top:6px">CG = total moment ÷ total weight. Fuel at <span id="densityTxt"></span>. Aux tank burns first (POH 7-10).</div>
+    <div class="muted" style="margin-top:6px">CG = total moment ÷ total weight. Fuel at <span id="densityTxt"></span>. Main/aux split calculated from total fuel: main fills alone to <span id="mainFirstTxt"></span>, then both tanks fill together. Aux tank burns first (POH 7-10).</div>
   </section>
 
   <section class="card" id="chartCard">
@@ -257,7 +257,7 @@
   <p><strong>Planning aid only.</strong> The POH/RFM and each airframe's current approved weight &amp; balance record are the authority. The pilot in command is responsible for loading within limits.</p>
   <p id="dataSource"></p>
   <p>Self-check against POH sample loading (p. 6-6): <span id="selfcheck" class="selfcheck"></span></p>
-  <p class="noprint">Version <span id="appVersion">1.1.0</span> · <span id="offlineState"></span></p>
+  <p class="noprint">Version <span id="appVersion">1.2.0</span> · <span id="offlineState"></span></p>
 </footer>
 
 <script>
@@ -302,6 +302,10 @@ const TYPES = {
       density: 6.0, // lb per US gal (POH Section 6)
       tanks: { main: { label: "Main tank", arm: 106.0, lat: -13.5 }, aux: { label: "Aux tank", arm: 102.0, lat: 13.0 } },
       burnOrder: ["aux", "main"],
+      // Refuelling: main fills alone up to mainFirstGal, then main and aux fill together
+      // through the interconnect, in proportion to the space left in each, so both reach full together.
+      // Source: operator procedure supplied by the pilot (not stated in the POH).
+      fill: { mainFirstGal: 48 / 3.785411784, mainFirstLabel: "48 L" },
       capacity: {
         bladder:  { label: "Bladder tanks (current)", main: 29.5, aux: 17.0 },
         aluminum: { label: "Aluminum tanks, no bladder (pre SB-78B)", main: 30.6, aux: 18.3 }
@@ -348,7 +352,7 @@ function loadState() {
 }
 function saveState() { try { store.s.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
 
-const blankLoad = () => ({ flightRef: "", mainGal: 0, auxGal: 0, flightMin: 0, items: {}, removed: {} });
+const blankLoad = () => ({ flightRef: "", fuelGal: 0, flightMin: 0, items: {}, removed: {} });
 let S = Object.assign({
   units: "imp",
   airframes: [],
@@ -357,6 +361,10 @@ let S = Object.assign({
   load: blankLoad()
 }, loadState() || {});
 S.load = Object.assign(blankLoad(), S.load || {});
+if (S.load.mainGal != null || S.load.auxGal != null) { // v1.1 stored main/aux separately
+  if (!(S.load.fuelGal > 0)) S.load.fuelGal = (+S.load.mainGal || 0) + (+S.load.auxGal || 0);
+  delete S.load.mainGal; delete S.load.auxGal;
+}
 U = UNITS[S.units] || UNITS.imp;
 
 /* =====================================================================
@@ -392,6 +400,22 @@ function checkPoint(T, p) {
   return out;
 }
 
+function splitFuel(T, tank, totalGal) {
+  const cap = T.fuel.capacity[tank] || T.fuel.capacity.bladder;
+  const capTotal = cap.main + cap.aux;
+  const t = Math.min(Math.max(0, +totalGal || 0), capTotal);
+  const first = Math.min(t, T.fuel.fill.mainFirstGal, cap.main);
+  const extra = t - first;
+  const roomMain = cap.main - first, roomAux = cap.aux;
+  const room = roomMain + roomAux;
+  return {
+    main: first + (room > 0 ? extra * roomMain / room : 0),
+    aux: room > 0 ? extra * roomAux / room : 0,
+    over: Math.max(0, (+totalGal || 0) - capTotal),
+    capTotal
+  };
+}
+
 function compute(T, af, load, settings) {
   const rows = [];
   rows.push({ label: "Basic empty weight" + (af.reg ? " (" + af.reg + ")" : ""), w: af.bew, arm: af.arm, lat: af.lat });
@@ -400,7 +424,10 @@ function compute(T, af, load, settings) {
   const zf = total(rows);
 
   const tanks = T.fuel.tanks, dens = T.fuel.density;
-  const fuelGal = { main: Math.max(0, +load.mainGal || 0), aux: Math.max(0, +load.auxGal || 0) };
+  // Single total fuel figure -> calculated main/aux split (explicit main/aux kept for the POH self-check)
+  const split = load.fuelGal != null ? splitFuel(T, af.tank, load.fuelGal)
+    : { main: Math.max(0, +load.mainGal || 0), aux: Math.max(0, +load.auxGal || 0), over: 0 };
+  const fuelGal = { main: split.main, aux: split.aux };
   const fuelRows = [];
   for (const k of ["main", "aux"]) if (fuelGal[k] > 0) fuelRows.push({ label: tanks[k].label + " " + "(" + "@@F" + k + ")", tank: k, w: fuelGal[k] * dens, arm: tanks[k].arm, lat: tanks[k].lat });
   const to = total(rows.concat(fuelRows));
@@ -434,7 +461,7 @@ function compute(T, af, load, settings) {
   for (const k of T.fuel.burnOrder) if ((k === "aux" ? a : m) > 0) pushSeg(k);
   const landFuel = remain.main + remain.aux;
 
-  return { rows, fuelRows, burnRows, zf, to, ld, path, fuelGal, burnGal, burned, remain, landFuel, shortfall };
+  return { rows, fuelRows, burnRows, zf, to, ld, path, fuelGal, fuelOver: split.over, burnGal, burned, remain, landFuel, shortfall };
 }
 
 function assess(T, af, load, settings, R) {
@@ -457,6 +484,7 @@ function assess(T, af, load, settings, R) {
   }
 
   // fuel capacity
+  if (R.fuelOver > EPS) add("stop", `Fuel ${fFu(R.fuelGal.main + R.fuelGal.aux + R.fuelOver)} exceeds usable capacity ${fFu(cap.main + cap.aux)}. Calculations use full tanks.`);
   if (R.fuelGal.main > cap.main + EPS) add("stop", `Main fuel ${fFu(R.fuelGal.main)} exceeds usable capacity ${fFu(cap.main)}.`);
   if (R.fuelGal.aux > cap.aux + EPS) add("stop", `Aux fuel ${fFu(R.fuelGal.aux)} exceeds usable capacity ${fFu(cap.aux)}.`);
 
@@ -520,12 +548,19 @@ function selfCheck() {
   const ok = r1(R.zf.w) === 2117.5 && r1(R.zf.cg) === 92.7 && r1(R.zf.lat) === 0.3 &&
              r1(R.to.w) === 2396.5 && r1(R.to.cg) === 94.1 && r1(R.to.lat) === -0.1 &&
              Math.abs(R.to.m - 225532) < 1;
+  // Fuel split: 48 L -> all main; full -> both tanks full; 100 L -> 48 + 52 shared by remaining space
+  const L = GAL_L, near = (a, b) => Math.abs(a - b) < 1e-6;
+  const s1 = splitFuel(T, "bladder", 48 / L), s2 = splitFuel(T, "bladder", 46.5), s3 = splitFuel(T, "bladder", 100 / L);
+  const room = 29.5 - 48 / L + 17.0;
+  const okSplit = near(s1.main, 48 / L) && near(s1.aux, 0) && near(s2.main, 29.5) && near(s2.aux, 17.0) &&
+    near(s3.main, 48 / L + (52 / L) * (29.5 - 48 / L) / room) && near(s3.main + s3.aux, 100 / L);
+  const okAll = ok && okSplit;
   const el = document.getElementById("selfcheck");
-  el.className = "selfcheck " + (ok ? "ok" : "bad");
-  el.textContent = ok
+  el.className = "selfcheck " + (okAll ? "ok" : "bad");
+  el.textContent = !okSplit && ok ? "FAILED ✕ — fuel split test failed. Do not use this app until fixed." : ok
     ? "PASSED ✓ (takeoff 2396.5 lb @ 94.1 in, lateral −0.1 in; zero fuel 2117.5 lb @ 92.7 in)"
     : `FAILED ✕ — got takeoff ${r1(R.to.w)} lb @ ${r1(R.to.cg)} in. Do not use this app until fixed.`;
-  return ok;
+  return okAll;
 }
 
 /* =====================================================================
@@ -589,14 +624,13 @@ function renderInputs() {
   const af = currentAF();
   const cap = T.fuel.capacity[af ? af.tank : "bladder"];
   const ff = $("fuelFields"); ff.innerHTML = "";
-  const fuelF = (k, label) => {
-    const f = numField({ id: "fu_" + k, label, kind: "fuel", hint: `Usable capacity ${fFu(cap[k])}`,
-      get: () => S.load[k + "Gal"], set: v => { S.load[k + "Gal"] = v; } });
-    const btn = h("button", { type: "button", class: "small", onclick: () => { S.load[k + "Gal"] = cap[k]; saveState(); renderInputs(); renderOutputs(); } }, "Full");
-    f.querySelector(".inwrap").append(btn);
-    return f;
-  };
-  ff.append(fuelF("main", "Main tank fuel at takeoff"), fuelF("aux", "Aux tank fuel at takeoff"));
+  const fill = T.fuel.fill;
+  const fuelField = numField({ id: "fu_total", label: "Fuel at takeoff (total usable)", kind: "fuel",
+    hint: `Usable capacity ${fFu(cap.main + cap.aux)}. Main fills alone to ${fFu(fill.mainFirstGal)}, then both tanks fill together. Split is calculated.`,
+    get: () => S.load.fuelGal, set: v => { S.load.fuelGal = v; } });
+  fuelField.querySelector(".inwrap").append(h("button", { type: "button", class: "small",
+    onclick: () => { S.load.fuelGal = cap.main + cap.aux; saveState(); renderInputs(); renderOutputs(); } }, "Full"));
+  ff.append(fuelField);
   ff.append(numField({ id: "fu_time", label: "Planned flight time", kind: "min",
     hint: "Minutes, takeoff to landing", get: () => S.load.flightMin, set: v => { S.load.flightMin = v; } }));
 
@@ -681,6 +715,7 @@ function renderOutputs() {
   const T = TYPES[af ? af.type : "R44"];
   $("densityTxt").textContent = U === UNITS.imp ? `${T.fuel.density} lb/US gal` : `${nf(T.fuel.density * LB_KG / GAL_L, 3)} kg/L`;
   $("dataSource").textContent = "Data source: " + T.source;
+  $("mainFirstTxt").textContent = fFu(T.fuel.fill.mainFirstGal);
   $("printHead").innerHTML = "";
   const st = $("status");
   if (!af) {
@@ -725,7 +760,7 @@ function renderOutputs() {
   const totalGal = R.fuelGal.main + R.fuelGal.aux, rate = S.settings.burnGph;
   const endur = rate > 0 ? totalGal / rate * 60 : 0;
   const maxFlight = rate > 0 ? Math.max(0, (totalGal - A.reserveGal) / rate * 60) : 0;
-  $("fuelSummary").textContent = `Fuel on board ${fFu(totalGal)} (${fWu(totalGal * T.fuel.density)}). Endurance ${fT(endur)} · max flight time keeping ${S.settings.reserveMin} min reserve: ${fT(maxFlight)}` +
+  $("fuelSummary").textContent = `Calculated split: main ${fFu(R.fuelGal.main)}, aux ${fFu(R.fuelGal.aux)}. Fuel on board ${fFu(totalGal)} (${fWu(totalGal * T.fuel.density)}). Endurance ${fT(endur)} · max flight time keeping ${S.settings.reserveMin} min reserve: ${fT(maxFlight)}` +
     (+S.load.flightMin > 0 ? ` · planned burn ${fFu(R.burnGal)} · landing fuel ${fFu(R.landFuel)} (main ${fF(R.remain.main)}, aux ${fF(R.remain.aux)})` : "");
 
   renderTable(T, R, A);
