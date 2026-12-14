@@ -230,7 +230,7 @@
   <section class="card" id="tableCard">
     <h2>Load sheet</h2>
     <div class="tablewrap"><table id="sheet"></table></div>
-    <div class="muted" style="margin-top:6px">CG = total moment ÷ total weight. Fuel at <span id="densityTxt"></span>. Main/aux split calculated from total fuel: main fills alone to <span id="mainFirstTxt"></span>, then both tanks fill together. Aux tank burns first (POH 7-10).</div>
+    <div class="muted" style="margin-top:6px">CG = total moment ÷ total weight. Fuel at <span id="densityTxt"></span>. Main/aux split calculated from total fuel: main fills alone to <span id="mainFirstTxt"></span>, then both tanks fill together. <span id="burnNoteTxt"></span></div>
   </section>
 
   <section class="card" id="chartCard">
@@ -247,7 +247,7 @@
   </section>
 
   <section class="card noprint" id="settingsCard">
-    <h2>Settings</h2>
+    <h2 id="settingsTitle">Settings</h2>
     <div class="grid" id="settingsFields"></div>
   </section>
 </main>
@@ -256,8 +256,8 @@
 <footer>
   <p><strong>Planning aid only.</strong> The POH/RFM and each airframe's current approved weight &amp; balance record are the authority. The pilot in command is responsible for loading within limits.</p>
   <p id="dataSource"></p>
-  <p>Self-check against POH sample loading (p. 6-6): <span id="selfcheck" class="selfcheck"></span></p>
-  <p class="noprint">Version <span id="appVersion">1.2.0</span> · <span id="offlineState"></span></p>
+  <p>Self-check against each POH sample loading (Section 6): <span id="selfcheck" class="selfcheck"></span></p>
+  <p class="noprint">Version <span id="appVersion">1.3.0</span> · <span id="offlineState"></span></p>
 </footer>
 
 <script>
@@ -311,9 +311,46 @@ const TYPES = {
         aluminum: { label: "Aluminum tanks, no bladder (pre SB-78B)", main: 30.6, aux: 18.3 }
       }
     },
-    chart: { x: [91, 103], y: [1500, 2500], lat: [-3.5, 3.5] }
+    chart: { x: [91, 103], y: [1500, 2500], lat: [-3.5, 3.5] },
+    defaults: { burnLph: 60, reserveMin: 20 },  // owner's figures
+    notes: {
+      vne: "Vne 120 KIAS (130 KIAS at or below).",
+      doorsOff: "Doors removed: 100 KIAS maximum. All seat belts buckled, loose items secured.",
+      leftDoor: "Flight with left door(s) removed is not recommended: loose objects may damage the tail rotor (POH 4-9).",
+      controls: "Left front seat occupied: remove left seat controls if the occupant is not a rated helicopter pilot (POH 4-5)."
+    },
+    burnNote: "Aux tank burns first (POH 7-10).",
+    // POH Section 6 sample loading calculation (p. 6-6), reproduced by the self-check
+    selfTest: {
+      af: { bew: 1460, arm: 106.2, lat: 0.2 }, removed: { dFR: true },
+      items: { pilot: 170, lfp: 170, arp: 160, alp: 130, bfr: 10, bfl: 10, bal: 10, accR: 5 },
+      mainGal: 29.5, auxGal: 17.0,
+      expect: { zf: [2117.5, 92.7, 0.3], to: [2396.5, 94.1, -0.1], toM: 225532 }
+    }
   }
 };
+
+/* R44 II. Loading arms, door/control weights and fuel arms verified identical to the R44 against
+   the R44 II POH sample loading (p. 6-6, revised 26 Jan 2024). Limits and envelope from R44 II POH Section 2. */
+TYPES.R44II = Object.assign(JSON.parse(JSON.stringify(TYPES.R44)), {
+  name: "Robinson R44 II",
+  source: "R44 II POH, Section 2 (weight & CG limits p. 2-3/2-4, FAA approved 21 Feb 2014; airspeed p. 2-1; fuel capacity p. 2-6, 7 May 2018). Loading data: Section 6, p. 6-6, revised 26 Jan 2024.",
+  limits: { maxW: 2500, minW: 1600, seatMax: 300, bagMax: 50, vneWeight: 2200, soloMin: 150 },
+  longFwd: [[1600, 92.0], [2300, 92.0], [2500, 93.0]],
+  longAft: [[1600, 102.5], [2100, 102.5], [2500, 98.0]],
+  chart: { x: [91, 103], y: [1500, 2600], lat: [-3.5, 3.5] },
+  selfTest: {
+    af: { bew: 1510, arm: 106.5, lat: 0.2 }, removed: { dFR: true },
+    items: { pilot: 170, lfp: 170, arp: 170, alp: 170, bfr: 10, bfl: 10, bal: 10, accR: 5 },
+    mainGal: 29.5, auxGal: 17.0,
+    expect: { zf: [2217.5, 92.9, 0.2], to: [2496.5, 94.2, -0.3], toM: 235270 }
+  }
+});
+TYPES.R44II.fuel.capacity.aluminum.label = "Aluminum tanks, no bladder (pre SB-78B)";
+TYPES.R44II.notes.leftDoor = "Flight with left door(s) removed: loose objects may damage the tail rotor. Check the R44 II POH.";
+TYPES.R44II.notes.controls = "Left front seat occupied: remove left seat controls if the occupant is not a rated helicopter pilot.";
+TYPES.R44II.burnNote = "Aux tank burns first.";
+for (const k in TYPES) TYPES[k].code = k;
 
 /* =====================================================================
    UNITS
@@ -357,10 +394,20 @@ let S = Object.assign({
   units: "imp",
   airframes: [],
   current: null,
-  settings: { burnGph: 60 / GAL_L, reserveMin: 20 },
+  settings: { byType: {} },
   load: blankLoad()
 }, loadState() || {});
 S.load = Object.assign(blankLoad(), S.load || {});
+if (!S.settings || !S.settings.byType) { // v1.2 had one global burn/reserve setting: keep it for the R44
+  const old = S.settings || {};
+  S.settings = { byType: {} };
+  if (old.burnGph > 0) S.settings.byType.R44 = { burnGph: old.burnGph, reserveMin: old.reserveMin ?? 20 };
+}
+function settingsFor(type) {
+  const T = TYPES[type] || TYPES.R44;
+  if (!S.settings.byType[type]) S.settings.byType[type] = { burnGph: T.defaults.burnLph / GAL_L, reserveMin: T.defaults.reserveMin };
+  return S.settings.byType[type];
+}
 if (S.load.mainGal != null || S.load.auxGal != null) { // v1.1 stored main/aux separately
   if (!(S.load.fuelGal > 0)) S.load.fuelGal = (+S.load.mainGal || 0) + (+S.load.auxGal || 0);
   delete S.load.mainGal; delete S.load.auxGal;
@@ -527,11 +574,11 @@ function assess(T, af, load, settings, R) {
   const occupants = ["lfp", "arp", "alp"].reduce((s, id) => s + it(id), 0);
   if (it("pilot") > 0 && occupants === 0 && it("pilot") < L.soloMin)
     add("caution", `Solo pilot under ${fWu(L.soloMin, 0)}: POH requires a W&B calculation; removable ballast may be needed to keep CG at or forward of the aft limit.`);
-  if (R.to.w > L.vneWeight + EPS) add("info", `Takeoff weight over ${fWu(L.vneWeight, 0)}: Vne 120 KIAS (130 KIAS at or below).`);
+  if (L.vneWeight && T.notes.vne && R.to.w > L.vneWeight + EPS) add("info", `Takeoff weight over ${fWu(L.vneWeight, 0)}: ${T.notes.vne}`);
   const doorsOff = T.removables.filter(r => r.door && load.removed[r.id]);
-  if (doorsOff.length) add("info", "Doors removed: 100 KIAS maximum. All seat belts buckled, loose items secured.");
-  if (doorsOff.some(r => r.left)) add("caution", "Flight with left door(s) removed is not recommended: loose objects may damage the tail rotor (POH 4-9).");
-  if (it("lfp") > 0 && !load.removed.ctl) add("info", "Left front seat occupied: remove left seat controls if the occupant is not a rated helicopter pilot (POH 4-5).");
+  if (doorsOff.length && T.notes.doorsOff) add("info", T.notes.doorsOff);
+  if (doorsOff.some(r => r.left) && T.notes.leftDoor) add("caution", T.notes.leftDoor);
+  if (it("lfp") > 0 && !load.removed.ctl && T.notes.controls) add("info", T.notes.controls);
   return { issues, status, reserveGal };
 }
 
@@ -539,28 +586,30 @@ function assess(T, af, load, settings, R) {
    SELF-CHECK: reproduce POH Section 6 sample (page 6-6)
    ===================================================================== */
 function selfCheck() {
-  const T = TYPES.R44;
-  const af = { bew: 1460, arm: 106.2, lat: 0.2, tank: "bladder" };
-  const load = { mainGal: 29.5, auxGal: 17.0, flightMin: 0, removed: { dFR: true },
-    items: { pilot: 170, lfp: 170, arp: 160, alp: 130, bfr: 10, bfl: 10, bal: 10, accR: 5 } };
-  const R = compute(T, af, load, { burnGph: 15, reserveMin: 20 });
-  const r1 = x => Math.round(x * 10) / 10;
-  const ok = r1(R.zf.w) === 2117.5 && r1(R.zf.cg) === 92.7 && r1(R.zf.lat) === 0.3 &&
-             r1(R.to.w) === 2396.5 && r1(R.to.cg) === 94.1 && r1(R.to.lat) === -0.1 &&
-             Math.abs(R.to.m - 225532) < 1;
-  // Fuel split: 48 L -> all main; full -> both tanks full; 100 L -> 48 + 52 shared by remaining space
-  const L = GAL_L, near = (a, b) => Math.abs(a - b) < 1e-6;
-  const s1 = splitFuel(T, "bladder", 48 / L), s2 = splitFuel(T, "bladder", 46.5), s3 = splitFuel(T, "bladder", 100 / L);
-  const room = 29.5 - 48 / L + 17.0;
-  const okSplit = near(s1.main, 48 / L) && near(s1.aux, 0) && near(s2.main, 29.5) && near(s2.aux, 17.0) &&
-    near(s3.main, 48 / L + (52 / L) * (29.5 - 48 / L) / room) && near(s3.main + s3.aux, 100 / L);
-  const okAll = ok && okSplit;
+  const r1 = x => Math.round(x * 10) / 10, near = (a, b) => Math.abs(a - b) < 1e-6;
+  const results = [];
+  for (const code in TYPES) {
+    const T = TYPES[code], t = T.selfTest;
+    const R = compute(T, Object.assign({ tank: "bladder" }, t.af),
+      { mainGal: t.mainGal, auxGal: t.auxGal, flightMin: 0, removed: t.removed, items: t.items }, { burnGph: 15, reserveMin: 20 });
+    const e = t.expect;
+    const okCalc = r1(R.zf.w) === e.zf[0] && r1(R.zf.cg) === e.zf[1] && r1(R.zf.lat) === e.zf[2] &&
+      r1(R.to.w) === e.to[0] && r1(R.to.cg) === e.to[1] && r1(R.to.lat) === e.to[2] && Math.abs(R.to.m - e.toM) < 1;
+    // Fuel split: at the main-first amount all fuel is in main; full = both tanks full; halfway between shares by remaining space
+    const cap = T.fuel.capacity.bladder, mf = T.fuel.fill.mainFirstGal, full = cap.main + cap.aux, mid = (mf + full) / 2;
+    const a = splitFuel(T, "bladder", mf), b = splitFuel(T, "bladder", full), c = splitFuel(T, "bladder", mid);
+    const room = cap.main - mf + cap.aux;
+    const okSplit = near(a.main, mf) && near(a.aux, 0) && near(b.main, cap.main) && near(b.aux, cap.aux) &&
+      near(c.main, mf + (mid - mf) * (cap.main - mf) / room) && near(c.main + c.aux, mid);
+    results.push({ code, ok: okCalc && okSplit, okCalc, okSplit, R, e });
+  }
+  const bad = results.filter(r => !r.ok);
   const el = document.getElementById("selfcheck");
-  el.className = "selfcheck " + (okAll ? "ok" : "bad");
-  el.textContent = !okSplit && ok ? "FAILED ✕ — fuel split test failed. Do not use this app until fixed." : ok
-    ? "PASSED ✓ (takeoff 2396.5 lb @ 94.1 in, lateral −0.1 in; zero fuel 2117.5 lb @ 92.7 in)"
-    : `FAILED ✕ — got takeoff ${r1(R.to.w)} lb @ ${r1(R.to.cg)} in. Do not use this app until fixed.`;
-  return okAll;
+  el.className = "selfcheck " + (bad.length ? "bad" : "ok");
+  el.textContent = bad.length
+    ? "FAILED ✕ — " + bad.map(r => `${TYPES[r.code].name}: ${!r.okCalc ? `got takeoff ${r1(r.R.to.w)} lb @ ${r1(r.R.to.cg)} in, POH says ${r.e.to[0]} lb @ ${r.e.to[1]} in` : "fuel split test failed"}`).join("; ") + ". Do not use this app until fixed."
+    : "PASSED ✓ " + results.map(r => `${TYPES[r.code].name}: takeoff ${r.e.to[0]} lb @ ${r.e.to[1]} in, zero fuel ${r.e.zf[0]} lb @ ${r.e.zf[1]} in`).join(" · ");
+  return !bad.length;
 }
 
 /* =====================================================================
@@ -601,7 +650,7 @@ function numField({ label, kind, get, set, hint, id }) {
    RENDER: inputs
    ===================================================================== */
 function renderInputs() {
-  const T = TYPES.R44;
+  const T = TYPES[(currentAF() || {}).type] || TYPES.R44;
   $("unitBtn").textContent = U.name.replace(" US gal", " gal") + " ⇄";
   $("unitBtn").title = "Switch to " + (S.units === "imp" ? UNITS.met.name : UNITS.imp.name);
   $("flightRef").value = S.load.flightRef || "";
@@ -635,8 +684,10 @@ function renderInputs() {
     hint: "Minutes, takeoff to landing", get: () => S.load.flightMin, set: v => { S.load.flightMin = v; } }));
 
   const sf = $("settingsFields"); sf.innerHTML = "";
-  sf.append(numField({ id: "set_burn", label: "Fuel burn rate", kind: "rate", get: () => S.settings.burnGph, set: v => { S.settings.burnGph = v; } }));
-  sf.append(numField({ id: "set_res", label: "Fuel reserve", kind: "min", hint: "Minutes at the burn rate above", get: () => S.settings.reserveMin, set: v => { S.settings.reserveMin = v; } }));
+  const STi = settingsFor(T.code);
+  $("settingsTitle").textContent = "Settings — " + T.name;
+  sf.append(numField({ id: "set_burn", label: "Fuel burn rate", kind: "rate", get: () => STi.burnGph, set: v => { STi.burnGph = v; } }));
+  sf.append(numField({ id: "set_res", label: "Fuel reserve", kind: "min", hint: "Minutes at the burn rate above", get: () => STi.reserveMin, set: v => { STi.reserveMin = v; } }));
 
   renderAirframes();
 }
@@ -675,7 +726,14 @@ function openAFPanel(edit) {
   const tankSel = h("select", { id: "af_tank" });
   for (const k in T.fuel.capacity) tankSel.append(h("option", { value: k, selected: k === tmp.tank ? "" : null }, T.fuel.capacity[k].label));
   tankSel.addEventListener("change", () => { tmp.tank = tankSel.value; });
-  const typeSel = h("select", { id: "af_type", disabled: "" }, h("option", { value: "R44" }, "Robinson R44 (more types coming)"));
+  const typeSel = h("select", { id: "af_type" });
+  for (const k in TYPES) typeSel.append(h("option", { value: k, selected: k === tmp.type ? "" : null }, TYPES[k].name));
+  const fillTanks = () => {
+    const TT = TYPES[tmp.type]; tankSel.innerHTML = "";
+    for (const k in TT.fuel.capacity) tankSel.append(h("option", { value: k, selected: k === tmp.tank ? "" : null }, TT.fuel.capacity[k].label));
+    if (!TT.fuel.capacity[tmp.tank]) tmp.tank = Object.keys(TT.fuel.capacity)[0];
+  };
+  typeSel.addEventListener("change", () => { tmp.type = typeSel.value; fillTanks(); });
   const msg = h("div", { class: "muted", style: "margin-top:6px" });
 
   p.append(
@@ -695,7 +753,7 @@ function openAFPanel(edit) {
     h("div", { class: "row", style: "margin-top:10px" },
       h("button", { type: "button", class: "primary", onclick: () => {
         if (!(tmp.bew > 0) || !(tmp.arm > 0)) { msg.textContent = "Enter basic empty weight and longitudinal arm."; msg.style.color = "var(--crit-ink)"; return; }
-        if (tmp.arm < 80 || tmp.arm > 125) { msg.textContent = `Arm ${fA(tmp.arm, U.armP)} ${U.arm[1]} looks unusual for an R44 (expect about ${fA(100, 0)}–${fA(110, 0)} ${U.arm[1]}). Check the units, then tap Save again to confirm.`; msg.style.color = "var(--warn-ink)";
+        if (tmp.arm < 80 || tmp.arm > 125) { msg.textContent = `Arm ${fA(tmp.arm, U.armP)} ${U.arm[1]} looks unusual for a Robinson (expect about ${fA(100, 0)}–${fA(110, 0)} ${U.arm[1]}). Check the units, then tap Save again to confirm.`; msg.style.color = "var(--warn-ink)";
           if (!tmp._confirmed) { tmp._confirmed = true; return; } }
         delete tmp._confirmed;
         if (edit) Object.assign(currentAF(), tmp);
@@ -716,6 +774,7 @@ function renderOutputs() {
   $("densityTxt").textContent = U === UNITS.imp ? `${T.fuel.density} lb/US gal` : `${nf(T.fuel.density * LB_KG / GAL_L, 3)} kg/L`;
   $("dataSource").textContent = "Data source: " + T.source;
   $("mainFirstTxt").textContent = fFu(T.fuel.fill.mainFirstGal);
+  $("burnNoteTxt").textContent = T.burnNote;
   $("printHead").innerHTML = "";
   const st = $("status");
   if (!af) {
@@ -724,14 +783,15 @@ function renderOutputs() {
     $("fuelSummary").textContent = "";
     return;
   }
-  const R = compute(T, af, S.load, S.settings);
-  const A = assess(T, af, S.load, S.settings, R);
+  const ST = settingsFor(af.type);
+  const R = compute(T, af, S.load, ST);
+  const A = assess(T, af, S.load, ST, R);
 
   // print header
   $("printHead").append(
     h("div", { style: "font-size:16px;font-weight:700" }, `Weight & Balance — ${af.reg || ""} (${T.name})`),
     h("div", {}, `Printed ${new Date().toLocaleString("en-GB")} · Units: ${U.name}${S.load.flightRef ? " · " + S.load.flightRef : ""}`),
-    h("div", {}, `Burn ${nf(S.settings.burnGph * U.rate[0], 1)} ${U.rate[1]} · Reserve ${S.settings.reserveMin} min · Planned flight ${fT(S.load.flightMin)} · W&B record ${af.wbDate || "date not set"}`),
+    h("div", {}, `Burn ${nf(ST.burnGph * U.rate[0], 1)} ${U.rate[1]} · Reserve ${ST.reserveMin} min · Planned flight ${fT(S.load.flightMin)} · W&B record ${af.wbDate || "date not set"}`),
     h("hr"));
 
   // status banner
@@ -757,10 +817,10 @@ function renderOutputs() {
     ul.append(h("li", { class: i.sev }, h("span", { class: "tag" }, tag[i.sev]), h("span", {}, i.text)));
 
   // fuel summary
-  const totalGal = R.fuelGal.main + R.fuelGal.aux, rate = S.settings.burnGph;
+  const totalGal = R.fuelGal.main + R.fuelGal.aux, rate = ST.burnGph;
   const endur = rate > 0 ? totalGal / rate * 60 : 0;
   const maxFlight = rate > 0 ? Math.max(0, (totalGal - A.reserveGal) / rate * 60) : 0;
-  $("fuelSummary").textContent = `Calculated split: main ${fFu(R.fuelGal.main)}, aux ${fFu(R.fuelGal.aux)}. Fuel on board ${fFu(totalGal)} (${fWu(totalGal * T.fuel.density)}). Endurance ${fT(endur)} · max flight time keeping ${S.settings.reserveMin} min reserve: ${fT(maxFlight)}` +
+  $("fuelSummary").textContent = `Calculated split: main ${fFu(R.fuelGal.main)}, aux ${fFu(R.fuelGal.aux)}. Fuel on board ${fFu(totalGal)} (${fWu(totalGal * T.fuel.density)}). Endurance ${fT(endur)} · max flight time keeping ${ST.reserveMin} min reserve: ${fT(maxFlight)}` +
     (+S.load.flightMin > 0 ? ` · planned burn ${fFu(R.burnGal)} · landing fuel ${fFu(R.landFuel)} (main ${fF(R.remain.main)}, aux ${fF(R.remain.aux)})` : "");
 
   renderTable(T, R, A);
@@ -925,7 +985,8 @@ $("importFile").addEventListener("change", async e => {
     const valid = j.airframes.filter(a => a && TYPES[a.type] && a.bew > 0 && a.arm > 0);
     let added = 0;
     for (const a of valid) { if (!S.airframes.some(b => b.id === a.id)) { S.airframes.push(a); added++; } }
-    if (j.settings && j.settings.burnGph > 0) S.settings = j.settings;
+    if (j.settings && j.settings.byType) Object.assign(S.settings.byType, j.settings.byType);
+    else if (j.settings && j.settings.burnGph > 0) S.settings.byType.R44 = { burnGph: j.settings.burnGph, reserveMin: j.settings.reserveMin ?? 20 };
     if (!S.current && S.airframes[0]) S.current = S.airframes[0].id;
     saveState(); renderInputs(); renderOutputs();
     alert(`Imported ${added} airframe(s).`);

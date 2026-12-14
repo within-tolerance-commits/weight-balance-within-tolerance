@@ -6,7 +6,7 @@ Read this before changing anything. The owner is a helicopter pilot, new to codi
 - A single-page, offline-capable web app (PWA) for weight & balance planning: `index.html` (all HTML, CSS and JS, no libraries, no build step), `sw.js` (service worker), `manifest.webmanifest`, `icons/`.
 - Hosted on GitHub Pages from `main`, root folder: https://within-tolerance-commits.github.io/weight-balance-within-tolerance/
 - The owner uses it on an Android phone, installed to the home screen, often with no signal.
-- Supported types: **Robinson R44** (Raven I, 2400 lb). Planned: **R44 II**, **R22 Beta II**.
+- Supported types: **Robinson R44** (Raven I, 2400 lb), **R44 II** (2500 lb, from v1.3.0). Planned: **R22 Beta II**.
 
 ## Safety rules (non-negotiable)
 1. **Never invent or guess aircraft data.** Every limit, arm, capacity and envelope point must come from the POH/RFM pages the owner supplies, or from the owner directly (label it as such). If something is missing, ask for the page.
@@ -31,6 +31,26 @@ Read this before changing anything. The owner is a helicopter pilot, new to codi
 - CG envelope (p. 2-4), confirmed by the owner. Longitudinal: forward 92.0 in to 2200 lb, then 93.0 in at 2400 lb; aft 102.5 in to 2000 lb, then 98.0 in at 2400 lb; weight 1550–2400 lb. Lateral: ±3.0 in from 92 to 100 in, narrowing to ±1.5 in at 102.5 in.
 - Burn order: aux first (POH 7-10).
 - **Fill model (supplied by the owner, not in the POH):** the main tank fills alone to 48 L. Then main and aux fill together through the interconnect, in proportion to the space left in each, so both reach full together. The app takes one total fuel figure and calculates the split. The owner confirmed 48 L is treated as **usable** fuel, and checked the app's split against their own figures (13 Dec 2026).
+
+## R44 II data sources
+- R44 II POH. Weight limits p. 2-3 and CG chart p. 2-4 (FAA approved 21 Feb 2014). Max 2500 lb, min 1600 lb, 300 lb per seat incl. baggage, 50 lb per compartment, solo pilot 150 lb note.
+- Longitudinal: forward 92.0 in to 2300 lb, then 93.0 in at 2500 lb; aft 102.5 in to 2100 lb, then 98.0 in at 2500 lb.
+- Lateral: same shape as the R44 (±3.0 in to 100 in, ±1.5 in at 102.5 in). **Awaiting owner confirmation.**
+- Vne (p. 2-1): 130 KIAS at or below 2200 lb TOGW, 120 above; 100 KIAS with doors removed.
+- Fuel capacity (p. 2-6): same as the R44.
+- Loading arms: every row of the R44 II sample loading (p. 6-6, revised 26 Jan 2024) matches the R44 arms, so the R44 station data is reused. Self-check: zero fuel 2217.5 lb @ 92.9 in, lateral 0.2; takeoff 2496.5 lb @ 94.2 in, lateral −0.3; moment 235,270 in-lb.
+- **Awaiting owner confirmation:** 48 L main-first fill rule, aux-burns-first order, 10 lb accessory bar limit (currently treated as the same as the R44).
+- Owner: burn 60 L/h, reserve 20 min.
+
+## R22 Beta II (in progress, not built yet)
+- Weight limits p. 2-3: max 1370 lb (Alpha/Beta/Beta II), min 920 lb, 240 lb per seat incl. baggage, 50 lb per compartment; solo pilot + baggage under 135 lb with both doors: compute W&B, ballast may be needed.
+- CG chart p. 2-5 (FAA approved 1 Jul 2005). Longitudinal: forward 95.5 in to 1275 lb, then 96.5 in at 1370 lb; aft 100.0 in at 1370 lb, then to 102.0 in at 1175 lb, then 102.0 in down to 920 lb (102.0 unlabelled: confirm). Lateral: right 1.0R @95.5 → 2.6R @98.0 → 1.2R @102.0; left 0.8L @95.5 → 2.2L @~97.0 (unlabelled: confirm) → 2.2L @98.0 → 0.5L @102.0.
+- Fuel p. 2-8: bladder usable main 16.9 gal (64 L), aux 9.4 (36 L), total 26.3 (100 L); no-bladder 19.2 / 10.5 / 29.7.
+- Owner: burn 36 L/h. Fill rule: main fills alone to 33 L, then shared (assume the same proportional rule as the R44 unless told otherwise).
+- Still needed: Section 6 loading table and sample calculation.
+
+## Per-type settings
+- Burn rate and reserve are stored per type (`S.settings.byType`), defaulting to `TYPES.<code>.defaults`. v1.2 global settings migrate to the R44.
 
 ## Owner preferences
 - Fuel burn 60 L/h, reserve 20 min (defaults, editable in Settings).

@@ -1,6 +1,6 @@
 // Service worker: keeps the app working with no internet.
 // Bump VERSION whenever any app file changes, so phones pick up the update.
-const VERSION = "wb-1.2.0";
+const VERSION = "wb-1.3.0";
 const FILES = [
   "./",
   "./index.html",
