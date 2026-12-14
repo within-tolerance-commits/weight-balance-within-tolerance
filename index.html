@@ -301,7 +301,9 @@ const TYPES = {
     fuel: {
       density: 6.0, // lb per US gal (POH Section 6)
       tanks: { main: { label: "Main tank", arm: 106.0, lat: -13.5 }, aux: { label: "Aux tank", arm: 102.0, lat: 13.0 } },
-      burnOrder: ["aux", "main"],
+      burnOrder: ["aux", "main"],   // POH 7-10 order, used as a cross-check
+      // Burn (owner, confirmed 14 Dec 2026): tanks drain together until aux is empty and main is at 48 L, then main alone
+      burn: "reverseFill",
       // Refuelling: main fills alone up to mainFirstGal, then main and aux fill together
       // through the interconnect, in proportion to the space left in each, so both reach full together.
       // Source: operator procedure supplied by the pilot (not stated in the POH).
@@ -319,7 +321,7 @@ const TYPES = {
       leftDoor: "Flight with left door(s) removed is not recommended: loose objects may damage the tail rotor (POH 4-9).",
       controls: "Left front seat occupied: remove left seat controls if the occupant is not a rated helicopter pilot (POH 4-5)."
     },
-    burnNote: "Aux tank burns first (POH 7-10).",
+    burnNote: "Burn: both tanks drain together until the aux is empty and main is at 48 L, then main alone (reverse of filling). The POH order (aux empties first) is also checked and gives a caution if only it goes out of limits.",
     // POH Section 6 sample loading calculation (p. 6-6), reproduced by the self-check
     selfTest: {
       af: { bew: 1460, arm: 106.2, lat: 0.2 }, removed: { dFR: true },
@@ -349,7 +351,6 @@ TYPES.R44II = Object.assign(JSON.parse(JSON.stringify(TYPES.R44)), {
 TYPES.R44II.fuel.capacity.aluminum.label = "Aluminum tanks, no bladder (pre SB-78B)";
 TYPES.R44II.notes.leftDoor = "Flight with left door(s) removed: loose objects may damage the tail rotor. Check the R44 II POH.";
 TYPES.R44II.notes.controls = "Left front seat occupied: remove left seat controls if the occupant is not a rated helicopter pilot.";
-TYPES.R44II.burnNote = "Aux tank burns first.";
 for (const k in TYPES) TYPES[k].code = k;
 
 /* =====================================================================
@@ -479,36 +480,35 @@ function compute(T, af, load, settings) {
   for (const k of ["main", "aux"]) if (fuelGal[k] > 0) fuelRows.push({ label: tanks[k].label + " " + "(" + "@@F" + k + ")", tank: k, w: fuelGal[k] * dens, arm: tanks[k].arm, lat: tanks[k].lat });
   const to = total(rows.concat(fuelRows));
 
-  // Planned burn, aux first
+  // Planned burn. "reverseFill" (owner's procedure): the tanks are interconnected, so main and aux drain
+  // together until the aux is empty and main is at the main-first level, then main alone; i.e. the
+  // fuel state at any total is the same split as when filling. Otherwise tanks burn in T.fuel.burnOrder.
   const burnGal = Math.max(0, settings.burnGph * (+load.flightMin || 0) / 60);
-  let left = burnGal; const burned = {};
-  for (const k of T.fuel.burnOrder) { burned[k] = Math.min(fuelGal[k], left); left -= burned[k]; }
-  const shortfall = left;
-  const remain = { main: fuelGal.main - burned.main, aux: fuelGal.aux - burned.aux };
+  const startGal = fuelGal.main + fuelGal.aux;
+  const onFillCurve = load.fuelGal != null && T.fuel.burn === "reverseFill";
+  const orderBurn = (g) => { let left = g; const out = {}; for (const k of T.fuel.burnOrder) { out[k] = Math.min(fuelGal[k], left); left -= out[k]; } return { main: fuelGal.main - out.main, aux: fuelGal.aux - out.aux }; };
+  const stateAt = (g) => onFillCurve ? (({ main, aux }) => ({ main, aux }))(splitFuel(T, af.tank, Math.max(0, g))) : orderBurn(startGal - Math.max(0, g));
+  const shortfall = Math.max(0, burnGal - startGal);
+  const remain = stateAt(startGal - burnGal);
+  const burned = { main: fuelGal.main - remain.main, aux: fuelGal.aux - remain.aux };
   const burnRows = [];
-  for (const k of T.fuel.burnOrder) if (burned[k] > 0) burnRows.push({ label: "Planned burn — " + tanks[k].label.toLowerCase(), tank: k, burn: true, w: -burned[k] * dens, arm: tanks[k].arm, lat: tanks[k].lat });
+  for (const k of ["aux", "main"]) if (burned[k] > EPS) burnRows.push({ label: "Planned burn — " + tanks[k].label.toLowerCase(), tank: k, burn: true, w: -burned[k] * dens, arm: tanks[k].arm, lat: tanks[k].lat });
   const ld = total(rows.concat(fuelRows, burnRows));
 
-  // CG path from takeoff to zero usable fuel (sampled), split at landing
+  // CG path from takeoff to zero usable fuel (sampled by total fuel remaining)
   const state = (m, a) => total(rows.concat([
     { w: m * dens, arm: tanks.main.arm, lat: tanks.main.lat },
     { w: a * dens, arm: tanks.aux.arm, lat: tanks.aux.lat }]));
-  const path = [];
-  const N = 40;
-  let m = fuelGal.main, a = fuelGal.aux;
-  const pushSeg = (tank) => {
-    const start = tank === "aux" ? a : m;
-    for (let i = 1; i <= N; i++) {
-      const q = start * (1 - i / N);
-      if (tank === "aux") a = q; else m = q;
-      const p = state(m, a); p.fuel = m + a; path.push(p);
-    }
-  };
-  const p0 = state(m, a); p0.fuel = m + a; path.push(p0);
-  for (const k of T.fuel.burnOrder) if ((k === "aux" ? a : m) > 0) pushSeg(k);
+  const N = 80;
+  const mkPath = (fn) => { const out = []; for (let i = 0; i <= N; i++) { const g = startGal * (1 - i / N); const f = fn(g); const p = state(f.main, f.aux); p.fuel = g; out.push(p); } return out; };
+  const path = mkPath(stateAt);
+  // Cross-check: the POH burn order (aux empties first), so a loading that only fits one model is still flagged
+  const altPath = onFillCurve ? mkPath(g => orderBurn(startGal - g)) : null;
+  const rA = onFillCurve ? orderBurn(Math.min(burnGal, startGal)) : null;
+  const altLd = rA ? state(rA.main, rA.aux) : null;
   const landFuel = remain.main + remain.aux;
 
-  return { rows, fuelRows, burnRows, zf, to, ld, path, fuelGal, fuelOver: split.over, burnGal, burned, remain, landFuel, shortfall };
+  return { rows, fuelRows, burnRows, zf, to, ld, path, altPath, altLd, fuelGal, fuelOver: split.over, burnGal, burned, remain, landFuel, shortfall };
 }
 
 function assess(T, af, load, settings, R) {
@@ -568,6 +568,11 @@ function assess(T, af, load, settings, R) {
   if (status.to && status.zf) {
     const bad = R.path.find(p => checkPoint(T, p).some(c => c.code !== "light"));
     if (bad) add("stop", `CG leaves limits during the fuel burn, at about ${fFu(bad.fuel)} remaining.`);
+    else if (R.altPath) {
+      const altBad = R.altPath.find(p => checkPoint(T, p).some(c => c.code !== "light"));
+      const altLdBad = +load.flightMin > 0 && R.altLd && status.ld && checkPoint(T, R.altLd).some(c => c.code !== "light");
+      if (altBad || altLdBad) add("caution", `If the aux tank empties first (POH burn order) instead of both tanks draining together, CG leaves limits at about ${fFu(altBad ? altBad.fuel : R.landFuel)} remaining. Check before flight.`);
+    }
   }
 
   // informational items from the POH
@@ -599,15 +604,22 @@ function selfCheck() {
     const cap = T.fuel.capacity.bladder, mf = T.fuel.fill.mainFirstGal, full = cap.main + cap.aux, mid = (mf + full) / 2;
     const a = splitFuel(T, "bladder", mf), b = splitFuel(T, "bladder", full), c = splitFuel(T, "bladder", mid);
     const room = cap.main - mf + cap.aux;
-    const okSplit = near(a.main, mf) && near(a.aux, 0) && near(b.main, cap.main) && near(b.aux, cap.aux) &&
+    let okSplit = near(a.main, mf) && near(a.aux, 0) && near(b.main, cap.main) && near(b.aux, cap.aux) &&
       near(c.main, mf + (mid - mf) * (cap.main - mf) / room) && near(c.main + c.aux, mid);
+    // Burn: from full, burning (full - main-first) leaves main at the main-first level and aux empty
+    let okBurn = true;
+    if (T.fuel.burn === "reverseFill") {
+      const B = compute(T, Object.assign({ tank: "bladder" }, t.af), { fuelGal: full, flightMin: 60, removed: {}, items: { pilot: 170 } }, { burnGph: full - mf, reserveMin: 0 });
+      okBurn = near(B.remain.main, mf) && near(B.remain.aux, 0) && near(B.burned.aux, cap.aux);
+    }
+    okSplit = okSplit && okBurn;
     results.push({ code, ok: okCalc && okSplit, okCalc, okSplit, R, e });
   }
   const bad = results.filter(r => !r.ok);
   const el = document.getElementById("selfcheck");
   el.className = "selfcheck " + (bad.length ? "bad" : "ok");
   el.textContent = bad.length
-    ? "FAILED ✕ — " + bad.map(r => `${TYPES[r.code].name}: ${!r.okCalc ? `got takeoff ${r1(r.R.to.w)} lb @ ${r1(r.R.to.cg)} in, POH says ${r.e.to[0]} lb @ ${r.e.to[1]} in` : "fuel split test failed"}`).join("; ") + ". Do not use this app until fixed."
+    ? "FAILED ✕ — " + bad.map(r => `${TYPES[r.code].name}: ${!r.okCalc ? `got takeoff ${r1(r.R.to.w)} lb @ ${r1(r.R.to.cg)} in, POH says ${r.e.to[0]} lb @ ${r.e.to[1]} in` : "fuel split/burn test failed"}`).join("; ") + ". Do not use this app until fixed."
     : "PASSED ✓ " + results.map(r => `${TYPES[r.code].name}: takeoff ${r.e.to[0]} lb @ ${r.e.to[1]} in, zero fuel ${r.e.zf[0]} lb @ ${r.e.zf[1]} in`).join(" · ");
   return !bad.length;
 }
@@ -699,7 +711,7 @@ function renderAirframes() {
   const af = currentAF();
   $("afEdit").disabled = !af; $("afDel").disabled = !af;
   $("afSummary").textContent = af
-    ? `Basic empty weight ${fWu(af.bew)} · arm ${fA(af.arm, U.armP)} ${U.arm[1]} · lateral ${sideLat(af.lat)} ${U.arm[1]} · ${TYPES[af.type].fuel.capacity[af.tank].label}${af.wbDate ? " · W&B dated " + af.wbDate : ""}${af.serial ? " · S/N " + af.serial : ""}`
+    ? `Basic empty weight ${fWu(af.bew)} · arm ${fA(af.arm, U.armP)} ${U.arm[1]} · lateral ${sideLat(af.lat)} ${U.arm[1]} · ${TYPES[af.type].fuel.capacity[af.tank].label}${af.wbDate ? " · W&B dated " + af.wbDate : ""}${af.serial ? " · S/N " + af.serial : ""}${af.builtin ? (af.edited ? " · built-in (edited)" : " · built-in") : ""}`
     : "Add an airframe using the figures from its current weight & balance record.";
   $("storeNote").textContent = store.persistent ? "" : "Browser storage is blocked here: airframes will not be kept. Use Export backup.";
 }
@@ -756,7 +768,7 @@ function openAFPanel(edit) {
         if (tmp.arm < 80 || tmp.arm > 125) { msg.textContent = `Arm ${fA(tmp.arm, U.armP)} ${U.arm[1]} looks unusual for a Robinson (expect about ${fA(100, 0)}–${fA(110, 0)} ${U.arm[1]}). Check the units, then tap Save again to confirm.`; msg.style.color = "var(--warn-ink)";
           if (!tmp._confirmed) { tmp._confirmed = true; return; } }
         delete tmp._confirmed;
-        if (edit) Object.assign(currentAF(), tmp);
+        if (edit) { if (tmp.builtin) tmp.edited = true; Object.assign(currentAF(), tmp); }
         else { tmp.id = "af" + Date.now().toString(36); S.airframes.push(tmp); S.current = tmp.id; }
         saveState(); p.hidden = true; renderInputs(); renderOutputs();
       } }, "Save airframe"),
@@ -969,6 +981,7 @@ $("afEdit").addEventListener("click", () => currentAF() && openAFPanel(true));
 $("afDel").addEventListener("click", () => {
   const af = currentAF(); if (!af) return;
   if (!confirm(`Delete airframe ${af.reg || ""}? This cannot be undone (unless you have a backup).`)) return;
+  if (af.builtin && !S.deletedBuiltins.includes(af.id)) S.deletedBuiltins.push(af.id);
   S.airframes = S.airframes.filter(a => a !== af); S.current = S.airframes[0] ? S.airframes[0].id : null;
   saveState(); renderInputs(); renderOutputs();
 });
@@ -993,6 +1006,22 @@ $("importFile").addEventListener("change", async e => {
   } catch (err) { alert("That file is not a valid backup."); }
   e.target.value = "";
 });
+
+/* Built-in airframes: always present, so they survive the browser clearing its data.
+   Figures from the owner's operator W&B sheets (kg/mm converted to lb/in internally).
+   An edited copy is kept as the user's own; a deleted one stays deleted until data is cleared. */
+const BUILTIN = [
+  { id: "bi-VH-CLS", builtin: true, type: "R44II", reg: "VH-CLS", serial: "", tank: "bladder", wbDate: "",
+    bew: 714.0 / LB_KG, arm: 2705 / IN_MM, lat: -8 / IN_MM,
+    notes: "Operator sheet: 714.0 kg, 2,705 mm, lateral −8 mm (moments listed as 1,930,460 and −5,782)." }
+];
+S.deletedBuiltins = S.deletedBuiltins || [];
+for (const b of BUILTIN) {
+  const i = S.airframes.findIndex(a => a.id === b.id);
+  if (i < 0) { if (!S.deletedBuiltins.includes(b.id)) S.airframes.push(Object.assign({}, b)); }
+  else if (!S.airframes[i].edited) S.airframes[i] = Object.assign({}, b);
+}
+if (!S.current && S.airframes[0]) S.current = S.airframes[0].id;
 
 if (S.current && !currentAF()) S.current = S.airframes[0] ? S.airframes[0].id : null;
 selfCheck();

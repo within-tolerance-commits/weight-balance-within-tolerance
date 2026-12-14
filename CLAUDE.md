@@ -29,17 +29,17 @@ Read this before changing anything. The owner is a helicopter pilot, new to codi
 ## R44 data sources
 - POH RTR 461, revised 26 Jan 2024. Weight and CG limits: Section 2, p. 2-3/2-4 (FAA approved 21 Feb 2014). Loading arms: Section 6, p. 6-4. Fuel capacity: p. 2-7. Fuel 6 lb/US gal.
 - CG envelope (p. 2-4), confirmed by the owner. Longitudinal: forward 92.0 in to 2200 lb, then 93.0 in at 2400 lb; aft 102.5 in to 2000 lb, then 98.0 in at 2400 lb; weight 1550–2400 lb. Lateral: ±3.0 in from 92 to 100 in, narrowing to ±1.5 in at 102.5 in.
-- Burn order: aux first (POH 7-10).
+- Burn (owner, confirmed 14 Dec 2026, applies to R44 and R44 II): the tanks are interconnected, so main and aux drain together until the aux is empty and main is at 48 L, then main alone (reverse of filling; `fuel.burn = "reverseFill"`). The POH 7-10 order (aux empties first, `fuel.burnOrder`) is also computed as a cross-check: a loading out of limits only under that order gives a caution.
 - **Fill model (supplied by the owner, not in the POH):** the main tank fills alone to 48 L. Then main and aux fill together through the interconnect, in proportion to the space left in each, so both reach full together. The app takes one total fuel figure and calculates the split. The owner confirmed 48 L is treated as **usable** fuel, and checked the app's split against their own figures (13 Dec 2026).
 
 ## R44 II data sources
 - R44 II POH. Weight limits p. 2-3 and CG chart p. 2-4 (FAA approved 21 Feb 2014). Max 2500 lb, min 1600 lb, 300 lb per seat incl. baggage, 50 lb per compartment, solo pilot 150 lb note.
 - Longitudinal: forward 92.0 in to 2300 lb, then 93.0 in at 2500 lb; aft 102.5 in to 2100 lb, then 98.0 in at 2500 lb.
-- Lateral: same shape as the R44 (±3.0 in to 100 in, ±1.5 in at 102.5 in). **Awaiting owner confirmation.**
+- Lateral: same shape as the R44 (±3.0 in to 100 in, ±1.5 in at 102.5 in). Confirmed by the owner 14 Dec 2026.
 - Vne (p. 2-1): 130 KIAS at or below 2200 lb TOGW, 120 above; 100 KIAS with doors removed.
 - Fuel capacity (p. 2-6): same as the R44.
 - Loading arms: every row of the R44 II sample loading (p. 6-6, revised 26 Jan 2024) matches the R44 arms, so the R44 station data is reused. Self-check: zero fuel 2217.5 lb @ 92.9 in, lateral 0.2; takeoff 2496.5 lb @ 94.2 in, lateral −0.3; moment 235,270 in-lb.
-- **Awaiting owner confirmation:** 48 L main-first fill rule, aux-burns-first order, 10 lb accessory bar limit (currently treated as the same as the R44).
+- Confirmed by the owner 14 Dec 2026: 48 L main-first fill rule, same burn model as the R44, 10 lb accessory bar limit. Operator sheet: MAUW 1134.0 kg, 136 kg per seat, 23 kg per compartment, 68 kg solo, usable main 112 L / aux 64 L / 176 L total, fuel 0.72 kg/L.
 - Owner: burn 60 L/h, reserve 20 min.
 
 ## R22 Beta II (in progress, not built yet)
@@ -48,6 +48,11 @@ Read this before changing anything. The owner is a helicopter pilot, new to codi
 - Fuel p. 2-8: bladder usable main 16.9 gal (64 L), aux 9.4 (36 L), total 26.3 (100 L); no-bladder 19.2 / 10.5 / 29.7.
 - Owner: burn 36 L/h. Fill rule: main fills alone to 33 L, then shared (assume the same proportional rule as the R44 unless told otherwise).
 - Still needed: Section 6 loading table and sample calculation.
+
+## Built-in airframes (`BUILTIN` in index.html)
+- Always re-added on load, so they survive the owner's browser clearing its data. Unedited copies are refreshed from `BUILTIN`; an edited copy (`edited: true`) is kept; a deleted one is remembered in `S.deletedBuiltins`.
+- VH-CLS (R44 II "Raven II", bladder tanks): 714.0 kg, 2,705 mm, lateral −8 mm (operator sheet, index units mm-kg). The sheet's moments (1,930,460 and −5,782) imply 2,703.7 mm and −8.1 mm: the stated arms are used; owner asked to check. W&B date not yet supplied.
+- The repo is public: built-in airframe figures are visible to anyone.
 
 ## Per-type settings
 - Burn rate and reserve are stored per type (`S.settings.byType`), defaulting to `TYPES.<code>.defaults`. v1.2 global settings migrate to the R44.
