@@ -45,14 +45,14 @@ Read this before changing anything. The owner is a helicopter pilot, new to codi
 ## R22 Beta II (`TYPES.R22B2`, from v1.3.0)
 - Weight limits p. 2-3: max 1370 lb, min 920 lb, 240 lb per seat incl. baggage, 50 lb per compartment; solo pilot + baggage under 135 lb (with both doors): caution, W&B required, ballast may be needed.
 - CG chart p. 2-5 (FAA approved 1 Jul 2005), points confirmed from the owner's clear copy of the chart. Longitudinal: forward 95.5 in to 1275 lb, then 96.5 in at 1370 lb; aft 102.0 in to 1175 lb, then 100.0 in at 1370 lb. Lateral (not symmetric): right 1.0R @95.5 → 2.6R @98.0 → 1.2R @102.0; left 0.8L @95.5 → 2.2L @97.0 → 2.2L @98.0 → 0.5L @102.0.
-- Loading arms p. 6-4 (revised 22 Feb 2024): seats 78.0 in (right +10.7, left −9.3), baggage under seats uses the seat arm; main fuel 108.6/−11.0, aux 103.8/+11.2; doors 5.2 lb each @77.5/±21.0; removable controls 2.6 lb @66.3/−12.9; accessory mount bars 53.0/±12.0 (no weight limit given, so none applied). Seat arm is 79.0 in before S/N 0256 with early-style seats: not modelled.
+- Loading arms p. 6-4 (revised 22 Feb 2024): seats 78.0 in (right +10.7, left −9.3), baggage under seats uses the seat arm; main fuel 108.6/−11.0, aux 103.8/+11.2; doors 5.2 lb each @77.5/±21.0; removable controls 2.6 lb @66.3/−12.9; accessory mount bars 53.0/±12.0: the owner's R22s have none, so these stations are `hidden` (not shown, ignored in normal loads, used only by the self-check). Seat arm 79.0 in before S/N 0256 with early-style seats: not modelled (owner: ignore).
 - Self-check: POH sample p. 6-6: zero fuel 1209.8 lb @ 96.8 in, lateral 0.2; takeoff 1367.6 lb @ 98.0 in, lateral −0.2; moment 133,988 in-lb.
 - Fuel p. 2-8: bladder usable main 16.9 gal (64 L), aux 9.4 (36 L), total 26.3 (100 L); no-bladder 19.2 / 10.5 / 29.7. Because the POH litre figures are rounded, fuel up to 0.15 gal over capacity is an info note ("treated as full"), not a stop.
-- Owner: burn 36 L/h. Fill: main alone to 33 L, then shared (same proportional rule as the R44). Burn: reverse of fill, with the aux-first cross-check. Reserve 20 min assumed (default, editable): confirm with owner.
+- Owner: burn 36 L/h. Fill: main alone to 33 L, then shared (same proportional rule as the R44). Burn: reverse of fill, with the aux-first cross-check. Reserve 20 min (owner, confirmed 14 Dec 2026).
 
 ## Built-in airframes (`BUILTIN` in index.html)
 - Always re-added on load, so they survive the owner's browser clearing its data. Unedited copies are refreshed from `BUILTIN`; an edited copy (`edited: true`) is kept; a deleted one is remembered in `S.deletedBuiltins`.
-- VH-CLS (R44 II "Raven II", bladder tanks): 714.0 kg, 2,705 mm, lateral −8 mm (operator sheet, index units mm-kg). The sheet's moments (1,930,460 and −5,782) imply 2,703.7 mm and −8.1 mm: the stated arms are used; owner asked to check. W&B date not yet supplied.
+- VH-CLS (R44 II "Raven II", bladder tanks): 714.0 kg, 2,705 mm, lateral −8 mm (operator sheet, index units mm-kg). The sheet's moments (1,930,460 and −5,782) imply 2,703.7 mm and −8.1 mm: owner: use the published arms (confirmed 14 Dec 2026). W&B date not yet supplied.
 - The repo is public: built-in airframe figures are visible to anyone.
 
 ## Per-type settings

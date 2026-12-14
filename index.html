@@ -366,8 +366,9 @@ TYPES.R22B2 = {
     { id: "lfp",   group: "occ", label: "Left seat passenger", arm: 78.0, lat: -9.3, seat: "L" },
     { id: "bR",    group: "bag", label: "Baggage under right seat", arm: 78.0, lat: 10.7, seat: "R", bag: true },
     { id: "bL",    group: "bag", label: "Baggage under left seat", arm: 78.0, lat: -9.3, seat: "L", bag: true },
-    { id: "accR",  group: "bag", label: "Accessory mount bar — right side", arm: 53.0, lat: 12.0 },
-    { id: "accL",  group: "bag", label: "Accessory mount bar — left side", arm: 53.0, lat: -12.0 }
+    // Owner's R22s have no accessory bars: kept (hidden) only so the self-check can reproduce the POH sample
+    { id: "accR",  group: "bag", label: "Accessory mount bar — right side", arm: 53.0, lat: 12.0, hidden: true },
+    { id: "accL",  group: "bag", label: "Accessory mount bar — left side", arm: 53.0, lat: -12.0, hidden: true }
   ],
   seatNames: { R: "Right seat", L: "Left seat" },
   removables: [
@@ -516,7 +517,7 @@ function compute(T, af, load, settings) {
   const rows = [];
   rows.push({ label: "Basic empty weight" + (af.reg ? " (" + af.reg + ")" : ""), w: af.bew, arm: af.arm, lat: af.lat });
   for (const r of T.removables) if (load.removed[r.id]) rows.push({ label: r.label, w: r.w, arm: r.arm, lat: r.lat });
-  for (const s of T.stations) { const w = +load.items[s.id] || 0; if (w > 0) rows.push({ label: s.label, w, arm: s.arm, lat: s.lat, id: s.id }); }
+  for (const s of T.stations) { if (s.hidden && !load.selfTest) continue; const w = +load.items[s.id] || 0; if (w > 0) rows.push({ label: s.label, w, arm: s.arm, lat: s.lat, id: s.id }); }
   const zf = total(rows);
 
   const tanks = T.fuel.tanks, dens = T.fuel.density;
@@ -647,7 +648,7 @@ function selfCheck() {
   for (const code in TYPES) {
     const T = TYPES[code], t = T.selfTest;
     const R = compute(T, Object.assign({ tank: "bladder" }, t.af),
-      { mainGal: t.mainGal, auxGal: t.auxGal, flightMin: 0, removed: t.removed, items: t.items }, { burnGph: 15, reserveMin: 20 });
+      { selfTest: true, mainGal: t.mainGal, auxGal: t.auxGal, flightMin: 0, removed: t.removed, items: t.items }, { burnGph: 15, reserveMin: 20 });
     const e = t.expect;
     const okCalc = r1(R.zf.w) === e.zf[0] && r1(R.zf.cg) === e.zf[1] && r1(R.zf.lat) === e.zf[2] &&
       r1(R.to.w) === e.to[0] && r1(R.to.cg) === e.to[1] && r1(R.to.lat) === e.to[2] && Math.abs(R.to.m - e.toM) < 1;
@@ -720,6 +721,7 @@ function renderInputs() {
 
   const occ = $("occFields"), bag = $("bagFields"); occ.innerHTML = ""; bag.innerHTML = "";
   for (const s of T.stations) {
+    if (s.hidden) continue;
     const f = numField({ id: "st_" + s.id, label: s.label, kind: "w",
       hint: s.max ? `Max ${fWu(s.max, 0)}` : s.bag ? `Max ${fWu(T.limits.bagMax, 0)}` : null,
       get: () => S.load.items[s.id] || 0, set: v => { S.load.items[s.id] = v; } });
