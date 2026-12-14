@@ -6,7 +6,7 @@ Read this before changing anything. The owner is a helicopter pilot, new to codi
 - A single-page, offline-capable web app (PWA) for weight & balance planning: `index.html` (all HTML, CSS and JS, no libraries, no build step), `sw.js` (service worker), `manifest.webmanifest`, `icons/`.
 - Hosted on GitHub Pages from `main`, root folder: https://within-tolerance-commits.github.io/weight-balance-within-tolerance/
 - The owner uses it on an Android phone, installed to the home screen, often with no signal.
-- Supported types: **Robinson R44** (Raven I, 2400 lb), **R44 II** (2500 lb, from v1.3.0). Planned: **R22 Beta II**.
+- Supported types: **Robinson R44** (Raven I, 2400 lb), **R44 II** (2500 lb, from v1.3.0). **R22 Beta II** (from v1.3.0).
 
 ## Safety rules (non-negotiable)
 1. **Never invent or guess aircraft data.** Every limit, arm, capacity and envelope point must come from the POH/RFM pages the owner supplies, or from the owner directly (label it as such). If something is missing, ask for the page.
@@ -42,12 +42,13 @@ Read this before changing anything. The owner is a helicopter pilot, new to codi
 - Confirmed by the owner 14 Dec 2026: 48 L main-first fill rule, same burn model as the R44, 10 lb accessory bar limit. Operator sheet: MAUW 1134.0 kg, 136 kg per seat, 23 kg per compartment, 68 kg solo, usable main 112 L / aux 64 L / 176 L total, fuel 0.72 kg/L.
 - Owner: burn 60 L/h, reserve 20 min.
 
-## R22 Beta II (in progress, not built yet)
-- Weight limits p. 2-3: max 1370 lb (Alpha/Beta/Beta II), min 920 lb, 240 lb per seat incl. baggage, 50 lb per compartment; solo pilot + baggage under 135 lb with both doors: compute W&B, ballast may be needed.
-- CG chart p. 2-5 (FAA approved 1 Jul 2005). Longitudinal: forward 95.5 in to 1275 lb, then 96.5 in at 1370 lb; aft 100.0 in at 1370 lb, then to 102.0 in at 1175 lb, then 102.0 in down to 920 lb (102.0 unlabelled: confirm). Lateral: right 1.0R @95.5 → 2.6R @98.0 → 1.2R @102.0; left 0.8L @95.5 → 2.2L @~97.0 (unlabelled: confirm) → 2.2L @98.0 → 0.5L @102.0.
-- Fuel p. 2-8: bladder usable main 16.9 gal (64 L), aux 9.4 (36 L), total 26.3 (100 L); no-bladder 19.2 / 10.5 / 29.7.
-- Owner: burn 36 L/h. Fill rule: main fills alone to 33 L, then shared (assume the same proportional rule as the R44 unless told otherwise).
-- Still needed: Section 6 loading table and sample calculation.
+## R22 Beta II (`TYPES.R22B2`, from v1.3.0)
+- Weight limits p. 2-3: max 1370 lb, min 920 lb, 240 lb per seat incl. baggage, 50 lb per compartment; solo pilot + baggage under 135 lb (with both doors): caution, W&B required, ballast may be needed.
+- CG chart p. 2-5 (FAA approved 1 Jul 2005), points confirmed from the owner's clear copy of the chart. Longitudinal: forward 95.5 in to 1275 lb, then 96.5 in at 1370 lb; aft 102.0 in to 1175 lb, then 100.0 in at 1370 lb. Lateral (not symmetric): right 1.0R @95.5 → 2.6R @98.0 → 1.2R @102.0; left 0.8L @95.5 → 2.2L @97.0 → 2.2L @98.0 → 0.5L @102.0.
+- Loading arms p. 6-4 (revised 22 Feb 2024): seats 78.0 in (right +10.7, left −9.3), baggage under seats uses the seat arm; main fuel 108.6/−11.0, aux 103.8/+11.2; doors 5.2 lb each @77.5/±21.0; removable controls 2.6 lb @66.3/−12.9; accessory mount bars 53.0/±12.0 (no weight limit given, so none applied). Seat arm is 79.0 in before S/N 0256 with early-style seats: not modelled.
+- Self-check: POH sample p. 6-6: zero fuel 1209.8 lb @ 96.8 in, lateral 0.2; takeoff 1367.6 lb @ 98.0 in, lateral −0.2; moment 133,988 in-lb.
+- Fuel p. 2-8: bladder usable main 16.9 gal (64 L), aux 9.4 (36 L), total 26.3 (100 L); no-bladder 19.2 / 10.5 / 29.7. Because the POH litre figures are rounded, fuel up to 0.15 gal over capacity is an info note ("treated as full"), not a stop.
+- Owner: burn 36 L/h. Fill: main alone to 33 L, then shared (same proportional rule as the R44). Burn: reverse of fill, with the aux-first cross-check. Reserve 20 min assumed (default, editable): confirm with owner.
 
 ## Built-in airframes (`BUILTIN` in index.html)
 - Always re-added on load, so they survive the owner's browser clearing its data. Unedited copies are refreshed from `BUILTIN`; an edited copy (`edited: true`) is kept; a deleted one is remembered in `S.deletedBuiltins`.

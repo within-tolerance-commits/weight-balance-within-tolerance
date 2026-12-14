@@ -351,6 +351,53 @@ TYPES.R44II = Object.assign(JSON.parse(JSON.stringify(TYPES.R44)), {
 TYPES.R44II.fuel.capacity.aluminum.label = "Aluminum tanks, no bladder (pre SB-78B)";
 TYPES.R44II.notes.leftDoor = "Flight with left door(s) removed: loose objects may damage the tail rotor. Check the R44 II POH.";
 TYPES.R44II.notes.controls = "Left front seat occupied: remove left seat controls if the occupant is not a rated helicopter pilot.";
+/* R22 Beta II. R22 POH Section 2: weight limits p. 2-3, CG limits p. 2-5 (FAA approved 1 Jul 2005),
+   fuel capacity p. 2-8. Loading data: Section 6, p. 6-4 to 6-6 (revised 22 Feb 2024). */
+TYPES.R22B2 = {
+  name: "Robinson R22 Beta II",
+  source: "R22 POH, Section 2 (weight limits p. 2-3; CG limits p. 2-5, FAA approved 1 Jul 2005; fuel capacity p. 2-8). Loading data: Section 6, p. 6-4 to 6-6, revised 22 Feb 2024.",
+  limits: { maxW: 1370, minW: 920, seatMax: 240, bagMax: 50, soloMin: 135, soloWithBag: true },
+  longFwd: [[920, 95.5], [1275, 95.5], [1370, 96.5]],
+  longAft: [[920, 102.0], [1175, 102.0], [1370, 100.0]],
+  latRight: [[95.5, 1.0], [98.0, 2.6], [102.0, 1.2]],
+  latLeft:  [[95.5, -0.8], [97.0, -2.2], [98.0, -2.2], [102.0, -0.5]],
+  stations: [
+    { id: "pilot", group: "occ", label: "Pilot — right seat", arm: 78.0, lat: 10.7, seat: "R", required: true },
+    { id: "lfp",   group: "occ", label: "Left seat passenger", arm: 78.0, lat: -9.3, seat: "L" },
+    { id: "bR",    group: "bag", label: "Baggage under right seat", arm: 78.0, lat: 10.7, seat: "R", bag: true },
+    { id: "bL",    group: "bag", label: "Baggage under left seat", arm: 78.0, lat: -9.3, seat: "L", bag: true },
+    { id: "accR",  group: "bag", label: "Accessory mount bar — right side", arm: 53.0, lat: 12.0 },
+    { id: "accL",  group: "bag", label: "Accessory mount bar — left side", arm: 53.0, lat: -12.0 }
+  ],
+  seatNames: { R: "Right seat", L: "Left seat" },
+  removables: [
+    { id: "dR",  label: "Right door removed", w: -5.2, arm: 77.5, lat: 21.0, door: true },
+    { id: "dL",  label: "Left door removed",  w: -5.2, arm: 77.5, lat: -21.0, door: true, left: true },
+    { id: "ctl", label: "Left seat controls removed", w: -2.6, arm: 66.3, lat: -12.9 }
+  ],
+  fuel: {
+    density: 6.0,
+    tanks: { main: { label: "Main tank", arm: 108.6, lat: -11.0 }, aux: { label: "Aux tank", arm: 103.8, lat: 11.2 } },
+    burnOrder: ["aux", "main"],   // cross-check only
+    burn: "reverseFill",          // owner: same interconnected behaviour as the R44
+    fill: { mainFirstGal: 33 / 3.785411784, mainFirstLabel: "33 L" },  // owner
+    capacity: {
+      bladder:  { label: "Bladder tanks", main: 16.9, aux: 9.4 },
+      aluminum: { label: "Tanks without bladder", main: 19.2, aux: 10.5 }
+    }
+  },
+  chart: { x: [95, 103], y: [900, 1400], lat: [-3, 3] },
+  defaults: { burnLph: 36, reserveMin: 20 },
+  notes: {},
+  burnNote: "Burn: both tanks drain together until the aux is empty and main is at 33 L, then main alone (reverse of filling). Aux-empties-first is also checked and gives a caution if only it goes out of limits.",
+  // POH Section 6 sample loading calculation (p. 6-6)
+  selfTest: {
+    af: { bew: 880, arm: 104.0, lat: -0.1 }, removed: { dR: true },
+    items: { pilot: 170, lfp: 160, accR: 5 },
+    mainGal: 16.9, auxGal: 9.4,
+    expect: { zf: [1209.8, 96.8, 0.2], to: [1367.6, 98.0, -0.2], toM: 133988 }
+  }
+};
 for (const k in TYPES) TYPES[k].code = k;
 
 /* =====================================================================
@@ -531,7 +578,9 @@ function assess(T, af, load, settings, R) {
   }
 
   // fuel capacity
-  if (R.fuelOver > EPS) add("stop", `Fuel ${fFu(R.fuelGal.main + R.fuelGal.aux + R.fuelOver)} exceeds usable capacity ${fFu(cap.main + cap.aux)}. Calculations use full tanks.`);
+  // POH litre figures are rounded (R22: 26.3 gal listed as 100 L), so a few tenths of a litre over is just "full"
+  if (R.fuelOver > EPS && R.fuelOver <= 0.15) add("info", `Fuel entered is a fraction over usable capacity ${fFu(cap.main + cap.aux)} (POH litre figures are rounded): treated as full tanks.`);
+  else if (R.fuelOver > EPS) add("stop", `Fuel ${fFu(R.fuelGal.main + R.fuelGal.aux + R.fuelOver)} exceeds usable capacity ${fFu(cap.main + cap.aux)}. Calculations use full tanks.`);
   if (R.fuelGal.main > cap.main + EPS) add("stop", `Main fuel ${fFu(R.fuelGal.main)} exceeds usable capacity ${fFu(cap.main)}.`);
   if (R.fuelGal.aux > cap.aux + EPS) add("stop", `Aux fuel ${fFu(R.fuelGal.aux)} exceeds usable capacity ${fFu(cap.aux)}.`);
 
@@ -571,14 +620,15 @@ function assess(T, af, load, settings, R) {
     else if (R.altPath) {
       const altBad = R.altPath.find(p => checkPoint(T, p).some(c => c.code !== "light"));
       const altLdBad = +load.flightMin > 0 && R.altLd && status.ld && checkPoint(T, R.altLd).some(c => c.code !== "light");
-      if (altBad || altLdBad) add("caution", `If the aux tank empties first (POH burn order) instead of both tanks draining together, CG leaves limits at about ${fFu(altBad ? altBad.fuel : R.landFuel)} remaining. Check before flight.`);
+      if (altBad || altLdBad) add("caution", `If the aux tank empties first instead of both tanks draining together, CG leaves limits at about ${fFu(altBad ? altBad.fuel : R.landFuel)} remaining. Check before flight.`);
     }
   }
 
   // informational items from the POH
-  const occupants = ["lfp", "arp", "alp"].reduce((s, id) => s + it(id), 0);
-  if (it("pilot") > 0 && occupants === 0 && it("pilot") < L.soloMin)
-    add("caution", `Solo pilot under ${fWu(L.soloMin, 0)}: POH requires a W&B calculation; removable ballast may be needed to keep CG at or forward of the aft limit.`);
+  const occupants = T.stations.filter(s => s.group === "occ" && s.id !== "pilot").reduce((s, st) => s + it(st.id), 0);
+  const soloW = L.soloWithBag ? T.stations.filter(s => s.seat === "R" || s.id === "pilot").reduce((s, st) => s + it(st.id), 0) : it("pilot");
+  if (it("pilot") > 0 && occupants === 0 && soloW < L.soloMin)
+    add("caution", `Solo pilot${L.soloWithBag ? " + baggage" : ""} under ${fWu(L.soloMin, 0)}: POH requires a W&B calculation; removable ballast may be needed to keep CG at or forward of the aft limit.`);
   if (L.vneWeight && T.notes.vne && R.to.w > L.vneWeight + EPS) add("info", `Takeoff weight over ${fWu(L.vneWeight, 0)}: ${T.notes.vne}`);
   const doorsOff = T.removables.filter(r => r.door && load.removed[r.id]);
   if (doorsOff.length && T.notes.doorsOff) add("info", T.notes.doorsOff);
@@ -620,7 +670,7 @@ function selfCheck() {
   el.className = "selfcheck " + (bad.length ? "bad" : "ok");
   el.textContent = bad.length
     ? "FAILED ✕ — " + bad.map(r => `${TYPES[r.code].name}: ${!r.okCalc ? `got takeoff ${r1(r.R.to.w)} lb @ ${r1(r.R.to.cg)} in, POH says ${r.e.to[0]} lb @ ${r.e.to[1]} in` : "fuel split/burn test failed"}`).join("; ") + ". Do not use this app until fixed."
-    : "PASSED ✓ " + results.map(r => `${TYPES[r.code].name}: takeoff ${r.e.to[0]} lb @ ${r.e.to[1]} in, zero fuel ${r.e.zf[0]} lb @ ${r.e.zf[1]} in`).join(" · ");
+    : "PASSED ✓ " + results.map(r => `${TYPES[r.code].name}: takeoff ${r.e.to[0]} lb @ ${r.e.to[1].toFixed(1)} in, zero fuel ${r.e.zf[0]} lb @ ${r.e.zf[1].toFixed(1)} in`).join(" · ");
   return !bad.length;
 }
 
