@@ -430,7 +430,8 @@ const store = (() => {
   try { localStorage.setItem("__wb", "1"); localStorage.removeItem("__wb"); return { s: localStorage, persistent: true }; }
   catch (e) { const m = {}; return { s: { getItem: k => (k in m ? m[k] : null), setItem: (k, v) => { m[k] = String(v); } }, persistent: false }; }
 })();
-const KEY = "wb.v1";
+const PREVIEW = location.pathname.includes("preview");
+const KEY = PREVIEW ? "wb.preview" : "wb.v1";  // a preview copy keeps its own data, never touching the live app's
 function loadState() {
   try { const j = JSON.parse(store.s.getItem(KEY)); if (j && typeof j === "object") return j; } catch (e) {}
   return null;
@@ -1074,6 +1075,14 @@ for (const b of BUILTIN) {
 if (!S.current && S.airframes[0]) S.current = S.airframes[0].id;
 
 if (S.current && !currentAF()) S.current = S.airframes[0] ? S.airframes[0].id : null;
+if (PREVIEW) { // make a test copy impossible to mistake for the live app
+  document.title = "PREVIEW · " + document.title;
+  const b = document.createElement("div");
+  b.className = "noprint";
+  b.style.cssText = "background:#b45309;color:#fff;font-weight:700;text-align:center;padding:6px 10px;font-size:14px";
+  b.textContent = "PREVIEW / TEST VERSION: not for flight planning. Saved data is separate from the live app.";
+  document.body.prepend(b);
+}
 selfCheck();
 renderInputs();
 renderOutputs();

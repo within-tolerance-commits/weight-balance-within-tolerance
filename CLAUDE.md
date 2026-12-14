@@ -62,3 +62,7 @@ Read this before changing anything. The owner is a helicopter pilot, new to codi
 - Fuel burn 60 L/h, reserve 20 min (defaults, editable in Settings).
 - PDF via the browser's print / Save as PDF.
 - Future: other performance calculations (e.g. hover ceilings) as separate sections.
+
+## Preview site (testing before merge)
+- Pages only serves `main`. Test builds go to a separate public repo whose name contains "preview" (e.g. `weight-balance-preview`), with Pages on from its `main`. Push the version branch there as `main`.
+- Any address containing "preview" switches the app into preview mode: orange "PREVIEW / TEST VERSION" banner, its own storage key `wb.preview` (the live app keeps `wb.v1`), and the service worker only deletes caches tagged with its own scope. Live and preview share the github.io origin, so this separation matters: never remove it.
